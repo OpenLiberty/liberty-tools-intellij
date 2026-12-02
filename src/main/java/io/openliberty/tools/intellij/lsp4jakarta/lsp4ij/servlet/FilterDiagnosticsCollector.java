@@ -93,6 +93,11 @@ public class FilterDiagnosticsCollector extends AbstractDiagnosticsCollector {
                                 ServletConstants.DIAGNOSTIC_CODE_FILTER_DUPLICATE_ATTRIBUTES, null,
                                 DiagnosticSeverity.Error));
                     }
+
+                    /* URI path canonicalization checks */
+                    final PsiAnnotation annotation = webFilterAnnotation;
+                    ServletUriCanonicalizationValidator.validatePatterns(annotation, diagnostics,
+                            (msg, code, pattern, severity) -> createDiagnostic(annotation, unit, msg, code, pattern, severity));
                 }
             }
         }
