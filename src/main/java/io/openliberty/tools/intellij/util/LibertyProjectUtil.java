@@ -346,9 +346,7 @@ public class LibertyProjectUtil {
      */
     private static boolean isLibertyProject(VirtualFile buildFile) {
         String rootDir = buildFile.getParent().getPath();
-        return new File(rootDir, "src/main/liberty/config/server.xml").exists()
-                || new File(rootDir, "src/main/liberty/config/bootstrap.properties").exists()
-                || new File(rootDir, "src/main/liberty/config/server.env").exists();
+        return new File(rootDir, "src/main/liberty/config/server.xml").exists();
     }
 
     /**
