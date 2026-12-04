@@ -34,6 +34,16 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
     }
 
     @Override
+    protected ModuleStateFilter getExpectedModuleState() {
+        return ModuleStateFilter.INACTIVE;
+    }
+
+    @Override
+    protected boolean isMultiSelectSupported() {
+        return true;
+    }
+
+    @Override
     protected void executeLibertyAction(LibertyModule libertyModule) {
         runInTerminal(libertyModule, false);
     }

@@ -28,6 +28,16 @@ public class LibertyDevRunTestsAction extends LibertyGeneralAction {
     }
 
     @Override
+    protected ModuleStateFilter getExpectedModuleState() {
+        return ModuleStateFilter.ACTIVE;
+    }
+
+    @Override
+    protected boolean isMultiSelectSupported() {
+        return true;
+    }
+
+    @Override
     protected void executeLibertyAction(LibertyModule libertyModule) {
         Project project = libertyModule.getProject();
         VirtualFile buildFile = libertyModule.getBuildFile();

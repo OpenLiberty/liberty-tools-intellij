@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class ViewTestReport extends LibertyGeneralAction {
@@ -50,6 +49,35 @@ public class ViewTestReport extends LibertyGeneralAction {
     @Override
     protected List<Constants.ProjectType> getSupportedProjectTypes() {
         return List.of(Constants.ProjectType.LIBERTY_GRADLE_PROJECT);
+    }
+
+    @Override
+    public List<LibertyModule> resolveCommandTargets(Project project, LibertyModule projectModel,
+                                                     ModuleStateFilter expectedModuleState,
+                                                     boolean multiSelect, String actionCmd) {
+        return resolveTestReportTargets(project, projectModel, actionCmd, this::hasReport);
+    }
+
+    private boolean hasReport(LibertyModule module) {
+        VirtualFile buildFile = module.getBuildFile();
+        if (buildFile == null || buildFile.getParent() == null) {
+            return false;
+        }
+        VirtualFile parentFile = buildFile.getParent();
+        File defaultReport = Paths.get(parentFile.getPath(), "build", "reports", "tests", "test", "index.html").normalize().toAbsolutePath().toFile();
+        if (defaultReport.exists()) {
+            return true;
+        }
+        try {
+            String dest = getTestReportDestination(buildFile);
+            if (dest != null && new File(dest).exists()) {
+                return true;
+            }
+            File custom = findCustomTestReport(parentFile);
+            return custom != null && custom.exists();
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     @Override
@@ -124,10 +152,10 @@ public class ViewTestReport extends LibertyGeneralAction {
         ArrayList<File> customTestReports = new ArrayList<File>();
         try (Stream<Path> walk = Files.walk(Paths.get(parentFile.getPath()))
                 .filter(Files::isRegularFile)) {
-            List<String> result = walk.map(x -> x.toString())
+            List<String> result = walk.map(Object::toString)
                     // exclude files from {bin, classes, target} dirs
                     .filter(f -> !f.contains("bin") || !f.contains("classes") || !f.contains("target"))
-                    .filter(f -> f.endsWith("index.html")).collect(Collectors.toList());
+                    .filter(f -> f.endsWith("index.html")).toList();
 
             // check to see if the index.html contains the TEST_REPORT_STRING
             for (String s : result) {
