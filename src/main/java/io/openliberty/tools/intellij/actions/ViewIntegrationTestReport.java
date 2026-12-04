@@ -43,6 +43,24 @@ public class ViewIntegrationTestReport extends LibertyGeneralAction {
     }
 
     @Override
+    public List<LibertyModule> resolveCommandTargets(Project project, LibertyModule projectModel,
+                                                     ModuleStateFilter expectedModuleState,
+                                                     boolean multiSelect, String actionCmd) {
+        return resolveTestReportTargets(project, projectModel, actionCmd, this::hasReport);
+    }
+
+    private boolean hasReport(LibertyModule module) {
+        VirtualFile buildFile = module.getBuildFile();
+        if (buildFile == null || buildFile.getParent() == null) {
+            return false;
+        }
+        VirtualFile parentFile = buildFile.getParent();
+        File report1 = getReportFile(parentFile, "reports", "failsafe.html");
+        File report2 = getReportFile(parentFile, "site", "failsafe-report.html");
+        return report1.exists() || report2.exists();
+    }
+
+    @Override
     protected void executeLibertyAction(LibertyModule libertyModule) {
         Project project = libertyModule.getProject();
         VirtualFile buildFile = libertyModule.getBuildFile();
