@@ -152,36 +152,30 @@ public class LibertyExplorer extends SimpleToolWindowPanel {
                         if (libertyNode.getProjectType().equals(Constants.ProjectType.LIBERTY_MAVEN_PROJECT)) {
                             AnAction viewPomXml = ActionManager.getInstance().getAction(Constants.VIEW_POM_XML_ACTION_ID);
                             group.add(viewPomXml);
-                            if (!libertyNode.getLibertyModule().isParentOfLibertyModule()) {
-                                AnAction viewIntegrationReport = ActionManager.getInstance().getAction(Constants.VIEW_INTEGRATION_TEST_REPORT_ACTION_ID);
-                                group.add(viewIntegrationReport);
-                                AnAction viewUnitTestReport = ActionManager.getInstance().getAction(Constants.VIEW_UNIT_TEST_REPORT_ACTION_ID);
-                                group.add(viewUnitTestReport);
-                                group.addSeparator();
-                            }
+                            AnAction viewIntegrationReport = ActionManager.getInstance().getAction(Constants.VIEW_INTEGRATION_TEST_REPORT_ACTION_ID);
+                            group.add(viewIntegrationReport);
+                            AnAction viewUnitTestReport = ActionManager.getInstance().getAction(Constants.VIEW_UNIT_TEST_REPORT_ACTION_ID);
+                            group.add(viewUnitTestReport);
+                            group.addSeparator();
                         } else {
                             AnAction viewGradleConfig = ActionManager.getInstance().getAction(Constants.VIEW_GRADLE_CONFIG_ACTION_ID);
                             group.add(viewGradleConfig);
-                            if (!libertyNode.getLibertyModule().isParentOfLibertyModule()) {
-                                AnAction viewTestReport = ActionManager.getInstance().getAction(Constants.VIEW_GRADLE_TEST_REPORT_ACTION_ID);
-                                group.add(viewTestReport);
-                                group.addSeparator();
-                            }
+                            AnAction viewTestReport = ActionManager.getInstance().getAction(Constants.VIEW_GRADLE_TEST_REPORT_ACTION_ID);
+                            group.add(viewTestReport);
+                            group.addSeparator();
                         }
-                        if (!libertyNode.getLibertyModule().isParentOfLibertyModule()) {
-                            AnAction startAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_START_ACTION_ID);
-                            group.add(startAction);
-                            if (libertyNode.isValidContainerVersion()) {
-                                AnAction customStartAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_START_CONTAINER_ACTION_ID);
-                                group.add(customStartAction);
-                            }
-                            AnAction customStartAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_CUSTOM_START_ACTION_ID);
+                        AnAction startAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_START_ACTION_ID);
+                        group.add(startAction);
+                        if (libertyNode.isValidContainerVersion()) {
+                            AnAction customStartAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_START_CONTAINER_ACTION_ID);
                             group.add(customStartAction);
-                            AnAction stopAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_STOP_ACTION_ID);
-                            group.add(stopAction);
-                            AnAction runTestsAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_TESTS_ACTION_ID);
-                            group.add(runTestsAction);
                         }
+                        AnAction customStartAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_CUSTOM_START_ACTION_ID);
+                        group.add(customStartAction);
+                        AnAction stopAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_STOP_ACTION_ID);
+                        group.add(stopAction);
+                        AnAction runTestsAction = ActionManager.getInstance().getAction(Constants.LIBERTY_DEV_TESTS_ACTION_ID);
+                        group.add(runTestsAction);
 
                         ActionPopupMenu menu = ActionManager.getInstance().createActionPopupMenu(ActionPlaces.TOOLWINDOW_POPUP, group);
 

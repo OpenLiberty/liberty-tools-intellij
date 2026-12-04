@@ -36,6 +36,11 @@ public class ViewGradleConfig extends LibertyGeneralAction {
     }
 
     @Override
+    protected boolean isDirectTargetAllowed() {
+        return true;
+    }
+
+    @Override
     protected void executeLibertyAction(LibertyModule libertyModule) {
         Project project = libertyModule.getProject();
         VirtualFile buildFile = libertyModule.getBuildFile();

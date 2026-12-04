@@ -40,6 +40,11 @@ public class LibertyDevCustomStartAction extends LibertyGeneralAction {
     }
 
     @Override
+    protected ModuleStateFilter getExpectedModuleState() {
+        return ModuleStateFilter.INACTIVE;
+    }
+
+    @Override
     protected void executeLibertyAction(LibertyModule libertyModule) {
         Project project = libertyModule.getProject();
 
