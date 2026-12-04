@@ -262,6 +262,9 @@ public class LibertyProjectUtil {
                     }
                     // check if valid pom.xml or build.gradle, or if part of Liberty project
                     if (filter.matches(project, buildFile, vFile)) {
+                        if (!buildFile.isValidBuildFile() && isLibertyProject(vFile)) {
+                            buildFile.validContainerVersion = true;
+                        }
                         buildFile.setBuildFile(vFile);
                         buildFile.setProjectType(buildFileType);
                         collectedBuildFiles.add(buildFile);
