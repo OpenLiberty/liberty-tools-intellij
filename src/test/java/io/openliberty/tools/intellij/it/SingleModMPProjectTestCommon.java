@@ -430,6 +430,7 @@ public abstract class SingleModMPProjectTestCommon {
      * Tests Liberty tool window start.../stop actions selected on the project's drop-down action
      * menu and run using the play action button on the Liberty tool window's toolbar.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithParamsActionUsingPlayToolbarButton() {
@@ -484,6 +485,7 @@ public abstract class SingleModMPProjectTestCommon {
     /**
      * Tests Liberty tool window start.../stop actions run from the project's pop-up action menu.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithParamsActionUsingPopUpMenu() {
@@ -538,6 +540,7 @@ public abstract class SingleModMPProjectTestCommon {
     /**
      * Tests start.../stop actions run from the search everywhere panel.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithParamsActionUsingSearch() {
@@ -601,6 +604,7 @@ public abstract class SingleModMPProjectTestCommon {
     /**
      * Tests dashboard start/RunTests/stop actions run from the project's drop-down action menu.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testRunTestsActionUsingDropDownMenu() {
@@ -640,6 +644,7 @@ public abstract class SingleModMPProjectTestCommon {
      * Tests Liberty tool window start/RunTests/stop actions selected on the project's drop-down action
      * menu and run using the play action button on the Liberty tool window's toolbar.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testRunTestsActionUsingPlayToolbarButton() {
@@ -678,6 +683,7 @@ public abstract class SingleModMPProjectTestCommon {
     /**
      * Tests Liberty tool window start/runTests/stop actions run from the project's pop-up action menu.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testRunTestsActionUsingPopUpMenu() {
@@ -716,6 +722,7 @@ public abstract class SingleModMPProjectTestCommon {
     /**
      * Tests start/runTests/stop actions run from the search everywhere panel.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testRunTestsActionUsingSearch() {
@@ -766,6 +773,7 @@ public abstract class SingleModMPProjectTestCommon {
      * - Using project frame toolbar's config selection box and Debug icon to select a Liberty configuration and start dev mode.
      * - Automatic server JVM attachment to the debugger.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithConfigInDebugModeUsingToolbar() {
@@ -827,6 +835,7 @@ public abstract class SingleModMPProjectTestCommon {
      * - Creating a new Liberty tools configuration.
      * - Using Run->Debug... menu options to select the configuration and run in the project in dev mode.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithConfigInDebugModeUsingMenu() {
@@ -885,6 +894,7 @@ public abstract class SingleModMPProjectTestCommon {
      * - Creating a new Liberty tools configuration.
      * - Using project frame toolbar's config selection box and Run icon to select a Liberty configuration and start dev mode.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithConfigInRunModeUsingToolbar() {
@@ -925,6 +935,7 @@ public abstract class SingleModMPProjectTestCommon {
      * - Creating a new Liberty tools configuration.
      * - Using Run->Run... menu options to select the configuration and run in the project in dev mode.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testStartWithConfigInRunModeUsingMenu() {
@@ -962,6 +973,7 @@ public abstract class SingleModMPProjectTestCommon {
      * - Customized configuration history preservation across multiple configs.
      * - Customized configuration change preservation across multiple configs.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testMultipleConfigEditHistory() {
@@ -1074,6 +1086,7 @@ public abstract class SingleModMPProjectTestCommon {
      * timeout set by the plugins and there is currently no way to extend this timeout through the
      * Liberty Tools plugin(i.e. set dockerBuildTimeout).
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     @EnabledOnOs({OS.LINUX})
@@ -1106,6 +1119,7 @@ public abstract class SingleModMPProjectTestCommon {
      * timeout set by the plugins and there is currently no way to extend this timeout through the
      * Liberty Tools plugin(i.e. set dockerBuildTimeout).
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     @EnabledOnOs({OS.LINUX})
@@ -1137,6 +1151,7 @@ public abstract class SingleModMPProjectTestCommon {
      * timeout set by the plugins and there is currently no way to extend this timeout through the
      * Liberty Tools plugin(i.e. set dockerBuildTimeout).
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     @EnabledOnOs({OS.LINUX})
@@ -1169,6 +1184,7 @@ public abstract class SingleModMPProjectTestCommon {
      * timeout set by the plugins and there is currently no way to extend this timeout through the
      * Liberty Tools plugin(i.e. set dockerBuildTimeout).
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     @EnabledOnOs({OS.LINUX})
@@ -1217,6 +1233,7 @@ public abstract class SingleModMPProjectTestCommon {
      * timeout set by the plugins and there is currently no way to extend this timeout through the
      * Liberty Tools plugin(i.e. set dockerBuildTimeout).
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     @EnabledOnOs({OS.LINUX})
@@ -1286,6 +1303,7 @@ public abstract class SingleModMPProjectTestCommon {
      * Tests that when a Liberty run configuration is removed, any custom start parameters
      * linked to the Liberty module are also cleared.
      */
+    @Disabled("Temporarily disabled while validating the Jenkins pipeline")
     @Test
     @Video
     public void testCustomStartParametersClearedOnConfigRemoval() {

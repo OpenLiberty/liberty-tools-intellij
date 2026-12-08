@@ -1,6 +1,23 @@
 pipeline {
     agent {
-        label 'taas_image'
+        kubernetes {
+            inheritFrom 'taas-default-pod-template-u24'
+            yamlMergeStrategy merge()
+            yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  containers:
+  - name: jnlp
+    resources:
+      requests:
+        cpu: "4"
+        memory: 10Gi
+      limits:
+        cpu: "6"
+        memory: 12Gi
+'''
+        }
     }
 
     tools {
