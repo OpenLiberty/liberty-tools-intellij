@@ -18,11 +18,22 @@ import static io.openliberty.tools.intellij.util.Constants.*;
 import org.jetbrains.plugins.terminal.ShellTerminalWidget;
 
 import java.io.IOException;
+import java.net.ServerSocket;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Runs the dev mode start command on the corresponding Liberty module.
  */
 public class LibertyDevStartAction extends LibertyGeneralAction {
+
+    /**
+     * Sockets holding OS-assigned debug ports reserved for modules started together in one batch.
+     * The Liberty plugin binds a debug port (default 7777) on every start, so without distinct ports
+     * the second and later modules fail with "Address already in use".
+     */
+    private final Map<LibertyModule, ServerSocket> debugPortReservations = new ConcurrentHashMap<>();
 
     /**
      * Returns the name of the action command being processed.
@@ -44,11 +55,50 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
     }
 
     @Override
+    protected void beforeExecuteTargets(List<LibertyModule> targetModules) {
+        if (targetModules.size() < 2) {
+            return;
+        }
+        for (LibertyModule module : targetModules) {
+            // Modules started in debug mode already get their own debug port.
+            if (module.isDebugMode()) {
+                continue;
+            }
+            try {
+                debugPortReservations.put(module, new ServerSocket(0));
+            } catch (IOException e) {
+                LOGGER.warn("Failed to reserve a debug port for " + module.getName() + ". Using the plugin default.", e);
+            }
+        }
+    }
+
+    /**
+     * Releases the debug port reserved for the module, so that the Liberty server can bind it.
+     *
+     * @return the reserved port, or -1 if none was reserved
+     */
+    private int consumeDebugPortReservation(LibertyModule libertyModule) {
+        ServerSocket socket = debugPortReservations.remove(libertyModule);
+        if (socket == null) {
+            return -1;
+        }
+        int port = socket.getLocalPort();
+        try {
+            socket.close();
+        } catch (IOException e) {
+            LOGGER.debug("Failed to close the debug port reservation socket for " + libertyModule.getName(), e);
+        }
+        return port;
+    }
+
+    @Override
     protected void executeLibertyAction(LibertyModule libertyModule) {
         runInTerminal(libertyModule, false);
     }
 
     protected void runInTerminal(LibertyModule libertyModule, boolean runInContainer) {
+        // Always release the reservation, even if the start is abandoned below.
+        int reservedDebugPort = consumeDebugPortReservation(libertyModule);
         Project project = libertyModule.getProject();
         VirtualFile buildFile = libertyModule.getBuildFile();
         Constants.ProjectType projectType = libertyModule.getProjectType();
@@ -88,7 +138,7 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
             startCmd = startInContainer;
         } else if (libertyModule.isCustom()) {
             startCmd = libertyModule.runInContainer() ? startInContainer : start;
-            startCmd += libertyModule.getCustomStartParams();
+            startCmd += " " + libertyModule.getCustomStartParams();
         } else {
             startCmd = start;
         }
@@ -105,6 +155,12 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
                 String msg = LocalizedResourceUtil.getMessage("liberty.debug.port.unresolved", getActionCommandName(), project.getName());
                 notifyError(msg, project);
                 LOGGER.error(msg);
+            }
+        } else if (reservedDebugPort != -1) {
+            String debugParam = projectType.equals(LIBERTY_MAVEN_PROJECT) ? LIBERTY_MAVEN_DEBUG_PARAM : LIBERTY_GRADLE_DEBUG_PARAM;
+            // do not append if a debug port is already specified as part of the start command
+            if (!startCmd.contains(debugParam)) {
+                startCmd += " " + debugParam + reservedDebugPort;
             }
         }
 
