@@ -1,5 +1,12 @@
 pipeline {
-    agent { label params.AGENT_LABEL }
+    agent {
+        label 'taas_image'
+    }
+
+    tools {
+        jdk 'jdk-semeru-21.0.3'
+        maven 'maven-3.9.6'
+    }
 
     options {
         skipDefaultCheckout(true)
@@ -10,8 +17,6 @@ pipeline {
 
     parameters {
         string(name: 'TEST_CLASS', defaultValue: 'io.openliberty.tools.intellij.it.GradleSingleModMPProjectTest', description: 'Test class or pattern passed to gradle --tests. Empty runs all tests')
-        string(name: 'AGENT_LABEL', defaultValue: 'linux', description: 'Label of the Linux agent that runs the tests')
-        booleanParam(name: 'INSTALL_BASE_SOFTWARE', defaultValue: false, description: 'Run setup.sh installBaseSoftware (needs sudo): curl, unzip, Xvfb, metacity, Docker')
     }
 
     environment {
@@ -22,42 +27,25 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
-                sh 'git clean -fdx -e test-tools/'
             }
         }
 
-        stage('Install tools') {
+        stage('Install UI Test Dependencies (XVFB)') {
             steps {
-                script {
-                    if (params.INSTALL_BASE_SOFTWARE) {
-                        sh 'bash ./src/test/resources/ci/scripts/setup.sh installBaseSoftware'
-                    }
-                }
-                sh '''
-                    for tool in "jdk-*:installJDK" "apache-maven-*:installMaven" "gradle-*:installGradle"; do
-                        if ! ls -d test-tools/liberty-dev-tools/${tool%%:*} >/dev/null 2>&1; then
-                            bash ./src/test/resources/ci/scripts/setup.sh "${tool##*:}"
-                        fi
-                    done
-                '''
+                sh 'sudo apt-get update -q'
+                sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
             }
         }
 
         stage('Build plugin') {
             steps {
-                sh '''
-                    . ./src/test/resources/ci/scripts/jenkins-env.sh
-                    ./gradlew buildPlugin -PuseLocal=false
-                '''
+                sh './gradlew buildPlugin -PuseLocal=false'
             }
         }
 
         stage('Run tests') {
             steps {
-                sh '''
-                    . ./src/test/resources/ci/scripts/jenkins-env.sh
-                    bash ./src/test/resources/ci/scripts/run.sh
-                '''
+                sh 'bash ./src/test/resources/ci/scripts/run.sh'
             }
         }
     }
