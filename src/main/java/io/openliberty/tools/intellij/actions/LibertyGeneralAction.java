@@ -31,7 +31,6 @@ import org.jetbrains.plugins.terminal.ShellTerminalWidget;
 import org.jetbrains.plugins.terminal.TerminalToolWindowManager;
 
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.function.Function;
@@ -46,8 +45,6 @@ public abstract class LibertyGeneralAction extends AnAction {
         ACTIVE,
         INACTIVE
     }
-
-    private static final Map<String, List<String>> lastSelections = new ConcurrentHashMap<>();
 
     @Override
     public @NotNull ActionUpdateThread getActionUpdateThread() {
@@ -129,6 +126,8 @@ public abstract class LibertyGeneralAction extends AnAction {
         if (targetModules.isEmpty()) {
             return;
         }
+
+        beforeExecuteTargets(targetModules);
 
         for (LibertyModule targetModule : targetModules) {
             Constants.ProjectType targetProjectType = targetModule.getProjectType();
@@ -219,17 +218,9 @@ public abstract class LibertyGeneralAction extends AnAction {
                 ? LocalizedResourceUtil.getMessage("select.modules.description")
                 : LocalizedResourceUtil.getMessage("select.module.description");
 
-        String aggregatorKey = projectModel.getBuildFile() != null ? projectModel.getBuildFile().getPath() : projectModel.getName();
-        List<String> savedNames = multiSelect ? lastSelections.getOrDefault(aggregatorKey, Collections.emptyList()) : Collections.emptyList();
-
-        LibertyModuleSelectionDialog dialog = new LibertyModuleSelectionDialog(project, actionCmd, dialogMessage, childModules, multiSelect, savedNames);
+        LibertyModuleSelectionDialog dialog = new LibertyModuleSelectionDialog(project, actionCmd, dialogMessage, childModules, multiSelect);
         if (dialog.showAndGet()) {
-            List<LibertyModule> selected = dialog.getSelectedModules();
-            if (multiSelect && !selected.isEmpty()) {
-                List<String> confirmedNames = selected.stream().map(LibertyModule::getName).toList();
-                lastSelections.put(aggregatorKey, confirmedNames);
-            }
-            return selected;
+            return dialog.getSelectedModules();
         }
 
         return Collections.emptyList();
@@ -314,6 +305,13 @@ public abstract class LibertyGeneralAction extends AnAction {
             }
         }
         return false;
+    }
+
+    /**
+     * Hook invoked once with the resolved target modules, before {@link #executeLibertyAction(LibertyModule)}
+     * is called for each of them. Subclasses can override it to prepare data shared across a batch.
+     */
+    protected void beforeExecuteTargets(List<LibertyModule> targetModules) {
     }
 
     /**

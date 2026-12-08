@@ -64,27 +64,10 @@ public class LibertyModuleSelectionDialog extends DialogWrapper {
                                         @NotNull String message,
                                         @NotNull List<LibertyModule> candidates,
                                         boolean multiSelect) {
-        this(project, title, message, candidates, multiSelect, Collections.emptyList());
-    }
-
-    public LibertyModuleSelectionDialog(@Nullable Project project,
-                                        @NotNull String title,
-                                        @NotNull String message,
-                                        @NotNull List<LibertyModule> candidates,
-                                        boolean multiSelect,
-                                        @Nullable List<String> initialSelections) {
         super(project, true);
         this.message = message;
         this.candidates = new ArrayList<>(candidates);
         this.multiSelect = multiSelect;
-
-        if (multiSelect && initialSelections != null) {
-            for (LibertyModule candidate : this.candidates) {
-                if (initialSelections.contains(candidate.getName())) {
-                    this.checkedModules.add(candidate);
-                }
-            }
-        }
 
         setTitle(title);
         setResizable(true);
