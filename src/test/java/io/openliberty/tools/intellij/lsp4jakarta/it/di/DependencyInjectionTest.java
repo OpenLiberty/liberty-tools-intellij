@@ -74,7 +74,12 @@ public class DependencyInjectionTest extends BaseJakartaTest {
         d5.setData("void");
         
 
-        JakartaForJavaAssert.assertJavaDiagnostics(diagnosticsParams, utils, d1, d2, d3, d4, d5);
+        // CDI: bare type variable T in @Inject method parameter
+        Diagnostic d6 = JakartaForJavaAssert.d(43, 23, 36,
+                "A type variable is not a legal bean type. Parameter 'arg' must not use a bare type variable (T or T[]).",
+                DiagnosticSeverity.Error, "jakarta-cdi", "InvalidBareTypeVariableInInjectMethodParam");
+
+        JakartaForJavaAssert.assertJavaDiagnostics(diagnosticsParams, utils, d1, d2, d3, d6, d4, d5);
 
 
         JakartaJavaCodeActionParams codeActionParams = JakartaForJavaAssert.createCodeActionParams(uri, d1);
