@@ -192,7 +192,7 @@ startIDE() {
 
         # Dynamically extend timeout if downloads are detected in the log
         if tail -n 50 remoteServer.log | grep -qiE "(downloading|download.*from)"; then
-            if [ $maxRetries -lt 60 ]; then # Prevent extending timeout beyond 60 retries (5 minutes total)
+            if [ $maxRetries -lt 75 ]; then # Prevent extending timeout beyond 75 retries (6.25 minutes total)
                 echo -e "$(${currentTime[@]}): INFO: IntelliJ is downloading dependencies... extending wait time by 4 retries."
                 maxRetries=$((maxRetries + 4)) # Extending timeout: +4 retries × 5s each = +20 seconds total wait time
             fi
