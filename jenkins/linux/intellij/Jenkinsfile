@@ -12,10 +12,10 @@ spec:
     resources:
       requests:
         cpu: "4"
-        memory: 10Gi
+        memory: 16Gi
       limits:
         cpu: "6"
-        memory: 12Gi
+        memory: 20Gi
 '''
         }
     }
