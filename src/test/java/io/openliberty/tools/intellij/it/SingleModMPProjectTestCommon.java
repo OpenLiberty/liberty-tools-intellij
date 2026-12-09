@@ -46,6 +46,13 @@ public abstract class SingleModMPProjectTestCommon {
     public static final String REMOTE_BOT_URL = "http://localhost:8082";
 
     /**
+     * XPath of the reworked terminal output. It is an EditorComponentImpl that is not part of a
+     * file editor tab (EditorCompositePanel).
+     */
+    private static final String TERMINAL_XPATH =
+            "//div[@class='EditorComponentImpl' and not(ancestor::div[@class='EditorCompositePanel'])]";
+
+    /**
      * To clean the terminal.
      */
     private boolean shouldCleanupTerminal = true;
@@ -1408,12 +1415,12 @@ public abstract class SingleModMPProjectTestCommon {
         ComponentFixture terminal;
         try {
             projectFrame = remoteRobot.find(ProjectFrameFixture.class, Duration.ofSeconds(10));
-            terminal = remoteRobot.find(ComponentFixture.class, byXpath("//div[@class='JBTerminalPanel']"), Duration.ofSeconds(10));
+            terminal = remoteRobot.find(ComponentFixture.class, byXpath(TERMINAL_XPATH), Duration.ofSeconds(10));
         } catch (WaitForConditionTimeoutException w) {
             return; // there is no terminal with a Liberty to stop
         }
         terminal.rightClick();
-        ComponentFixture clearMenuItem = projectFrame.getActionMenuItem("Clear Buffer");
+        ComponentFixture clearMenuItem = projectFrame.getActionMenuItem("Clear Terminal");
         clearMenuItem.click();
         TestUtils.sleepAndIgnoreException(1);
     }
@@ -1427,7 +1434,7 @@ public abstract class SingleModMPProjectTestCommon {
         ComponentFixture terminal;
         try {
             projectFrame = remoteRobot.find(ProjectFrameFixture.class, Duration.ofSeconds(10));
-            terminal = remoteRobot.find(ComponentFixture.class, byXpath("//div[@class='JBTerminalPanel']"), Duration.ofSeconds(10));
+            terminal = remoteRobot.find(ComponentFixture.class, byXpath(TERMINAL_XPATH), Duration.ofSeconds(10));
         } catch (WaitForConditionTimeoutException w) {
             return ""; // there is no terminal with a Liberty to stop
         }
@@ -1470,7 +1477,7 @@ public abstract class SingleModMPProjectTestCommon {
         ComponentFixture terminal;
         try {
             projectFrame = remoteRobot.find(ProjectFrameFixture.class, Duration.ofSeconds(10));
-            terminal = remoteRobot.find(ComponentFixture.class, byXpath("//div[@class='JBTerminalPanel']"), Duration.ofSeconds(10));
+            terminal = remoteRobot.find(ComponentFixture.class, byXpath(TERMINAL_XPATH), Duration.ofSeconds(10));
         } catch (WaitForConditionTimeoutException w) {
             return; // there is no terminal with a Liberty to stop
         }
