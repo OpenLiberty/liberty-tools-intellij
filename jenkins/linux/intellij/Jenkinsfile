@@ -1,21 +1,22 @@
 // Test classes executed by each shard. Every shard runs on its own pod (own IDE, display and
 // ports), so shards can safely run in parallel even though the tests use fixed ports
 // (robot server 8082, Liberty 9080).
-// Shards are split so that the large 20-test classes each get their own pod.
+// The namespace ResourceQuota allows 16 CPU / 64Gi of requests, and each shard pod requests
+// 4 CPU / 16Gi, so at most 4 shards can exist at once. Keep this at 4 shards or fewer.
 def shardClasses(String shard) {
     def pkg = 'io.openliberty.tools.intellij.it.'
     def shards = [
-        'gradle-mp'   : ['GradleSingleModMPProjectTest'],
-        'maven-mp'    : ['MavenSingleModMPProjectTest'],
-        'gradle-sid'  : ['GradleSingleModMPSIDProjectTest'],
-        'maven-sid'   : ['MavenSingleModMPSIDProjectTest'],
-        'maven-multi' : ['MavenMPMultipleProjectTest'],
-        'misc-project': ['GradleSingleModCustomWLPInstallProjectTest',
-                         'MavenSingleModCustomWLPInstallProjectTest',
-                         'GradleSingleModMPCfgProjectTest',
-                         'MavenSingleModMPCfgProjectTest',
-                         'GradleSingleModNLTRestProjectTest',
-                         'MavenSingleModNLTRestProjectTest'],
+        'mp'        : ['GradleSingleModMPProjectTest',
+                       'MavenSingleModMPProjectTest'],
+        'sid'       : ['GradleSingleModMPSIDProjectTest',
+                       'MavenSingleModMPSIDProjectTest'],
+        'misc'      : ['MavenMPMultipleProjectTest',
+                       'GradleSingleModCustomWLPInstallProjectTest',
+                       'MavenSingleModCustomWLPInstallProjectTest',
+                       'GradleSingleModMPCfgProjectTest',
+                       'MavenSingleModMPCfgProjectTest',
+                       'GradleSingleModNLTRestProjectTest',
+                       'MavenSingleModNLTRestProjectTest'],
         'language-server': ['GradleSingleModLSTest',
                             'GradleSingleModMPLSTest',
                             'GradleSingleModJakartaLSTest']
@@ -48,7 +49,7 @@ pipeline {
                 axes {
                     axis {
                         name 'SHARD'
-                        values 'gradle-mp', 'maven-mp', 'gradle-sid', 'maven-sid', 'maven-multi', 'misc-project', 'language-server'
+                        values 'mp', 'sid', 'misc', 'language-server'
                     }
                 }
 
