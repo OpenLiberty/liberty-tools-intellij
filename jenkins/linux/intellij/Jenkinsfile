@@ -33,7 +33,7 @@ spec:
     }
 
     parameters {
-        string(name: 'TEST_CLASS', defaultValue: 'io.openliberty.tools.intellij.it.GradleSingleModMPProjectTest', description: 'Test class or pattern passed to gradle --tests. Empty runs all tests')
+        string(name: 'TEST_CLASS', defaultValue: 'io.openliberty.tools.intellij.it.GradleSingleModJakartaLSTest', description: 'Test class or pattern passed to gradle --tests. Empty runs all tests')
     }
 
     environment {
