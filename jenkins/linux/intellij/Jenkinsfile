@@ -1,9 +1,70 @@
+// Test classes executed by each shard. Every shard runs on its own pod (own IDE, display and
+// ports), so shards can safely run in parallel even though the tests use fixed ports
+// (robot server 8082, Liberty 9080).
+// Shards are split so that the large 20-test classes each get their own pod.
+def shardClasses(String shard) {
+    def pkg = 'io.openliberty.tools.intellij.it.'
+    def shards = [
+        'gradle-mp'   : ['GradleSingleModMPProjectTest'],
+        'maven-mp'    : ['MavenSingleModMPProjectTest'],
+        'gradle-sid'  : ['GradleSingleModMPSIDProjectTest'],
+        'maven-sid'   : ['MavenSingleModMPSIDProjectTest'],
+        'maven-multi' : ['MavenMPMultipleProjectTest'],
+        'misc-project': ['GradleSingleModCustomWLPInstallProjectTest',
+                         'MavenSingleModCustomWLPInstallProjectTest',
+                         'GradleSingleModMPCfgProjectTest',
+                         'MavenSingleModMPCfgProjectTest',
+                         'GradleSingleModNLTRestProjectTest',
+                         'MavenSingleModNLTRestProjectTest'],
+        'language-server': ['GradleSingleModLSTest',
+                            'GradleSingleModMPLSTest',
+                            'GradleSingleModJakartaLSTest']
+    ]
+    return shards[shard].collect { pkg + it }
+}
+
 pipeline {
-    agent {
-        kubernetes {
-            inheritFrom 'taas-default-pod-template-u24'
-            yamlMergeStrategy merge()
-            yaml '''
+    // Each shard declares its own agent below.
+    agent none
+
+    options {
+        skipDefaultCheckout(true)
+        disableConcurrentBuilds()
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 6, unit: 'HOURS')
+    }
+
+    parameters {
+        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class (or pattern) passed to gradle --tests. Only the shard containing a matching class runs. Empty runs all shards in parallel.')
+    }
+
+    environment {
+        USE_LOCAL_PLUGIN = 'false'
+    }
+
+    stages {
+        stage('UI tests') {
+            matrix {
+                axes {
+                    axis {
+                        name 'SHARD'
+                        values 'gradle-mp', 'maven-mp', 'gradle-sid', 'maven-sid', 'maven-multi', 'misc-project', 'language-server'
+                    }
+                }
+
+                // When TEST_CLASS is set, only run the shard that contains it.
+                when {
+                    expression {
+                        def requested = params.TEST_CLASS?.trim()
+                        return !requested || shardClasses(env.SHARD).contains(requested)
+                    }
+                }
+
+                agent {
+                    kubernetes {
+                        inheritFrom 'taas-default-pod-template-u24'
+                        yamlMergeStrategy merge()
+                        yaml '''
 apiVersion: v1
 kind: Pod
 spec:
@@ -17,67 +78,67 @@ spec:
         cpu: "6"
         memory: 20Gi
 '''
-        }
-    }
+                    }
+                }
 
-    tools {
-        jdk 'jdk-semeru-21.0.3'
-        maven 'maven-3.9.6'
-    }
+                tools {
+                    jdk 'jdk-semeru-21.0.3'
+                    maven 'maven-3.9.6'
+                }
 
-    options {
-        skipDefaultCheckout(true)
-        disableConcurrentBuilds(abortPrevious: true)
-        buildDiscarder(logRotator(numToKeepStr: '20'))
-        timeout(time: 6, unit: 'HOURS')
-    }
+                stages {
+                    stage('Checkout') {
+                        steps {
+                            checkout scm
+                        }
+                    }
 
-    parameters {
-        string(name: 'TEST_CLASS', defaultValue: 'io.openliberty.tools.intellij.it.GradleSingleModJakartaLSTest', description: 'Test class or pattern passed to gradle --tests. Empty runs all tests')
-    }
+                    stage('Install UI Test Dependencies (XVFB)') {
+                        steps {
+                            sh 'sudo apt-get update -q'
+                            sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
+                        }
+                    }
 
-    environment {
-        USE_LOCAL_PLUGIN = 'false'
-    }
+                    stage('Build plugin') {
+                        steps {
+                            sh './gradlew buildPlugin -PuseLocal=false'
+                        }
+                    }
 
-    stages {
-        stage('Checkout') {
-            steps {
-                checkout scm
+                    stage('Run tests') {
+                        steps {
+                            script {
+                                def requested = params.TEST_CLASS?.trim()
+                                def classes = requested ? [requested] : shardClasses(env.SHARD)
+                                withEnv(["TEST_CLASS=${classes.join(' ')}"]) {
+                                    sh 'bash ./src/test/resources/ci/scripts/run.sh'
+                                }
+                            }
+                        }
+                    }
+                }
+
+                post {
+                    always {
+                        junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
+                        // Copy into a per-shard folder so artifacts from parallel shards don't overwrite each other.
+                        sh '''
+                            mkdir -p "artifacts/${SHARD}"
+                            cp -r build/reports "artifacts/${SHARD}/" 2>/dev/null || true
+                            cp build/junit.out remoteServer.log "artifacts/${SHARD}/" 2>/dev/null || true
+                        '''
+                        archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
+                        sh '''
+                            ./gradlew --stop || true
+                            pkill -f idea.main || true
+                            pkill Xvfb || true
+                            pkill metacity || true
+                            rm -rf "$HOME/customInstallDir" || true
+                        '''
+                    }
+                }
             }
-        }
-
-        stage('Install UI Test Dependencies (XVFB)') {
-            steps {
-                sh 'sudo apt-get update -q'
-                sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
-            }
-        }
-
-        stage('Build plugin') {
-            steps {
-                sh './gradlew buildPlugin -PuseLocal=false'
-            }
-        }
-
-        stage('Run tests') {
-            steps {
-                sh 'bash ./src/test/resources/ci/scripts/run.sh'
-            }
-        }
-    }
-
-    post {
-        always {
-            junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
-            archiveArtifacts artifacts: 'build/reports/**,build/junit.out,remoteServer.log', allowEmptyArchive: true
-            sh '''
-                ./gradlew --stop || true
-                pkill -f idea.main || true
-                pkill Xvfb || true
-                pkill metacity || true
-                rm -rf "$HOME/customInstallDir" || true
-            '''
         }
     }
 }

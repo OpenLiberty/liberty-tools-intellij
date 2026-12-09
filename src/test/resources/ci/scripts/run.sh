@@ -261,7 +261,11 @@ main() {
         set -o pipefail # using tee requires we use this setting to gather the rc of gradlew
         if [ -n "$TEST_CLASS" ]; then
             echo -e "\n$(${currentTime[@]}): INFO: Running specific test class: $TEST_CLASS"
-            test_args=(--tests "$TEST_CLASS")
+            # TEST_CLASS may hold several space-separated classes/patterns.
+            test_args=()
+            for testClass in $TEST_CLASS; do
+                test_args+=(--tests "$testClass")
+            done
         else
             echo -e "\n$(${currentTime[@]}): INFO: Running all tests..."
             test_args=()
