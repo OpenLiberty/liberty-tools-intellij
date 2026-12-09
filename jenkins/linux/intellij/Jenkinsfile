@@ -7,18 +7,18 @@
 def shardClasses(String shard) {
     def pkg = 'io.openliberty.tools.intellij.it.'
     def shards = [
-        'mp'        : ['GradleSingleModMPProjectTest',
+        'MP'        : ['GradleSingleModMPProjectTest',
                        'MavenSingleModMPProjectTest'],
-        'sid'       : ['GradleSingleModMPSIDProjectTest',
+        'MP-SID'    : ['GradleSingleModMPSIDProjectTest',
                        'MavenSingleModMPSIDProjectTest'],
-        'misc'      : ['MavenMPMultipleProjectTest',
+        'Misc'      : ['MavenMPMultipleProjectTest',
                        'GradleSingleModCustomWLPInstallProjectTest',
                        'MavenSingleModCustomWLPInstallProjectTest',
                        'GradleSingleModMPCfgProjectTest',
                        'MavenSingleModMPCfgProjectTest',
                        'GradleSingleModNLTRestProjectTest',
                        'MavenSingleModNLTRestProjectTest'],
-        'language-server': ['GradleSingleModLSTest',
+        'Language-Server': ['GradleSingleModLSTest',
                             'GradleSingleModMPLSTest',
                             'GradleSingleModJakartaLSTest']
     ]
@@ -50,8 +50,8 @@ pipeline {
             matrix {
                 axes {
                     axis {
-                        name 'SHARD'
-                        values 'mp', 'sid', 'misc', 'language-server'
+                        name 'TEST_GROUP'
+                        values 'MP', 'MP-SID', 'Misc', 'Language-Server'
                     }
                 }
 
@@ -59,7 +59,7 @@ pipeline {
                 when {
                     expression {
                         def requested = params.TEST_CLASS?.trim()
-                        return !requested || shardClasses(env.SHARD).contains(requested)
+                        return !requested || shardClasses(env.TEST_GROUP).contains(requested)
                     }
                 }
 
@@ -90,32 +90,35 @@ spec:
                 }
 
                 stages {
-                    stage('Checkout') {
-                        steps {
-                            checkout scm
-                        }
-                    }
-
-                    stage('Install UI Test Dependencies (XVFB)') {
-                        steps {
-                            sh 'sudo apt-get update -q'
-                            sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
-                        }
-                    }
-
-                    stage('Build plugin') {
-                        steps {
-                            sh './gradlew buildPlugin -PuseLocal=false'
-                        }
-                    }
-
-                    stage('Run tests') {
+                    // Stage names are built per shard with scripted stages, because declarative
+                    // stage names inside a matrix cannot include the axis value.
+                    stage('Shard') {
                         steps {
                             script {
-                                def requested = params.TEST_CLASS?.trim()
-                                def classes = requested ? [requested] : shardClasses(env.SHARD)
-                                withEnv(["TEST_CLASS=${classes.join(' ')}"]) {
-                                    sh 'bash ./src/test/resources/ci/scripts/run.sh'
+                                stage("Checkout-${env.TEST_GROUP}") {
+                                    checkout scm
+                                }
+
+                                stage("Install UI Test Dependencies (XVFB)-${env.TEST_GROUP}") {
+                                    sh 'sudo apt-get update -q'
+                                    sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
+                                }
+
+                                stage("Build plugin-${env.TEST_GROUP}") {
+                                    sh './gradlew buildPlugin -PuseLocal=false'
+                                }
+
+                                stage("Run tests-${env.TEST_GROUP}") {
+                                    def requested = params.TEST_CLASS?.trim()
+                                    def classes = requested ? [requested] : shardClasses(env.TEST_GROUP)
+                                    withEnv(["TEST_CLASS=${classes.join(' ')}"]) {
+                                        // Also save this shard's full output to its own file (archived below),
+                                        // since the stage "Logs" popup in Jenkins only shows the last lines.
+                                        sh '''#!/bin/bash
+                                            set -o pipefail
+                                            bash ./src/test/resources/ci/scripts/run.sh 2>&1 | tee "console-${TEST_GROUP}.log"
+                                        '''
+                                    }
                                 }
                             }
                         }
@@ -127,9 +130,10 @@ spec:
                         junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
                         // Copy into a per-shard folder so artifacts from parallel shards don't overwrite each other.
                         sh '''
-                            mkdir -p "artifacts/${SHARD}"
-                            cp -r build/reports "artifacts/${SHARD}/" 2>/dev/null || true
-                            cp build/junit.out remoteServer.log "artifacts/${SHARD}/" 2>/dev/null || true
+                            mkdir -p "artifacts/${TEST_GROUP}"
+                            cp -r build/reports "artifacts/${TEST_GROUP}/" 2>/dev/null || true
+                            cp build/junit.out remoteServer.log "artifacts/${TEST_GROUP}/" 2>/dev/null || true
+                            cp "console-${TEST_GROUP}.log" "artifacts/${TEST_GROUP}/" 2>/dev/null || true
                         '''
                         archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
                         sh '''
