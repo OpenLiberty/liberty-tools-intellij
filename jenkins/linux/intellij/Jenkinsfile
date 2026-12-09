@@ -2,7 +2,8 @@
 // ports), so shards can safely run in parallel even though the tests use fixed ports
 // (robot server 8082, Liberty 9080).
 // The namespace ResourceQuota allows 16 CPU / 64Gi of requests, and each shard pod requests
-// 4 CPU / 16Gi, so at most 4 shards can exist at once. Keep this at 4 shards or fewer.
+// 3 CPU / 12Gi, so 4 shards use 12 CPU / 48Gi and leave room for one other 4 CPU / 16Gi build.
+// Keep this at 4 shards or fewer.
 def shardClasses(String shard) {
     def pkg = 'io.openliberty.tools.intellij.it.'
     def shards = [
@@ -74,8 +75,8 @@ spec:
   - name: jnlp
     resources:
       requests:
-        cpu: "4"
-        memory: 16Gi
+        cpu: "3"
+        memory: 12Gi
       limits:
         cpu: "6"
         memory: 20Gi
