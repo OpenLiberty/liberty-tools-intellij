@@ -235,7 +235,7 @@ main() {
         sleep 10
 
         #  Start the window manager.
-        metacity --sm-disable --replace 2> metacity.err &
+        metacity --sm-disable --replace > /dev/null 2> metacity.err &
     fi
 
     # Clean the project.
