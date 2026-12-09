@@ -25,8 +25,82 @@ def shardClasses(String shard) {
     return shards[shard].collect { pkg + it }
 }
 
+// Pod used by every group.
+def podYaml() {
+    return '''
+apiVersion: v1
+kind: Pod
+spec:
+  containers:
+  - name: jnlp
+    resources:
+      requests:
+        cpu: "3"
+        memory: 12Gi
+      limits:
+        cpu: "6"
+        memory: 20Gi
+'''
+}
+
+// When TEST_CLASS is set, only the group that contains it runs.
+def shouldRunGroup(String group) {
+    def requested = params.TEST_CLASS?.trim()
+    return !requested || shardClasses(group).contains(requested)
+}
+
+// Scripted stages so each stage name carries the group, e.g. "Run tests-MP".
+def runGroup(String group) {
+    stage("Checkout-${group}") {
+        checkout scm
+    }
+
+    stage("Install UI Test Dependencies (XVFB)-${group}") {
+        sh 'sudo apt-get update -q'
+        sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
+    }
+
+    stage("Build plugin-${group}") {
+        sh './gradlew buildPlugin -PuseLocal=false'
+    }
+
+    stage("Run tests-${group}") {
+        def requested = params.TEST_CLASS?.trim()
+        def classes = requested ? [requested] : shardClasses(group)
+        withEnv(["TEST_CLASS=${classes.join(' ')}", "TEST_GROUP=${group}"]) {
+            // Also save this group's full output to its own file (archived by collectGroupResults),
+            // since the stage "Logs" popup in Jenkins only shows the last lines.
+            sh '''#!/bin/bash
+                set -o pipefail
+                bash ./src/test/resources/ci/scripts/run.sh 2>&1 | tee "console-${TEST_GROUP}.log"
+            '''
+        }
+    }
+}
+
+def collectGroupResults(String group) {
+    junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
+    // Copy into a per-group folder so artifacts from parallel groups don't overwrite each other.
+    withEnv(["TEST_GROUP=${group}"]) {
+        sh '''
+            mkdir -p "artifacts/${TEST_GROUP}"
+            cp -r build/reports "artifacts/${TEST_GROUP}/" 2>/dev/null || true
+            cp build/junit.out remoteServer.log "artifacts/${TEST_GROUP}/" 2>/dev/null || true
+            cp "console-${TEST_GROUP}.log" "artifacts/${TEST_GROUP}/" 2>/dev/null || true
+        '''
+    }
+    archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
+    sh '''
+        ./gradlew --stop || true
+        pkill -f idea.main || true
+        pkill Xvfb || true
+        pkill metacity || true
+        rm -rf "$HOME/customInstallDir" || true
+    '''
+}
+
 pipeline {
-    // Each shard declares its own agent below.
+    // Each group declares its own agent below.
     agent none
 
     options {
@@ -47,103 +121,37 @@ pipeline {
 
     stages {
         stage('UI tests') {
-            matrix {
-                axes {
-                    axis {
-                        name 'TEST_GROUP'
-                        values 'MP', 'MP-SID', 'Misc', 'Language-Server'
-                    }
+            parallel {
+                stage('MP tests') {
+                    when { expression { shouldRunGroup('MP') } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
+                    steps { script { runGroup('MP') } }
+                    post { always { script { collectGroupResults('MP') } } }
                 }
 
-                // When TEST_CLASS is set, only run the shard that contains it.
-                when {
-                    expression {
-                        def requested = params.TEST_CLASS?.trim()
-                        return !requested || shardClasses(env.TEST_GROUP).contains(requested)
-                    }
+                stage('MP SID tests') {
+                    when { expression { shouldRunGroup('MP-SID') } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
+                    steps { script { runGroup('MP-SID') } }
+                    post { always { script { collectGroupResults('MP-SID') } } }
                 }
 
-                agent {
-                    kubernetes {
-                        inheritFrom 'taas-default-pod-template-u24'
-                        yamlMergeStrategy merge()
-                        yaml '''
-apiVersion: v1
-kind: Pod
-spec:
-  containers:
-  - name: jnlp
-    resources:
-      requests:
-        cpu: "3"
-        memory: 12Gi
-      limits:
-        cpu: "6"
-        memory: 20Gi
-'''
-                    }
+                stage('Misc tests') {
+                    when { expression { shouldRunGroup('Misc') } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
+                    steps { script { runGroup('Misc') } }
+                    post { always { script { collectGroupResults('Misc') } } }
                 }
 
-                tools {
-                    jdk 'jdk-semeru-21.0.3'
-                    maven 'maven-3.9.6'
-                }
-
-                stages {
-                    // Stage names are built per shard with scripted stages, because declarative
-                    // stage names inside a matrix cannot include the axis value.
-                    stage('Shard') {
-                        steps {
-                            script {
-                                stage("Checkout-${env.TEST_GROUP}") {
-                                    checkout scm
-                                }
-
-                                stage("Install UI Test Dependencies (XVFB)-${env.TEST_GROUP}") {
-                                    sh 'sudo apt-get update -q'
-                                    sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
-                                }
-
-                                stage("Build plugin-${env.TEST_GROUP}") {
-                                    sh './gradlew buildPlugin -PuseLocal=false'
-                                }
-
-                                stage("Run tests-${env.TEST_GROUP}") {
-                                    def requested = params.TEST_CLASS?.trim()
-                                    def classes = requested ? [requested] : shardClasses(env.TEST_GROUP)
-                                    withEnv(["TEST_CLASS=${classes.join(' ')}"]) {
-                                        // Also save this shard's full output to its own file (archived below),
-                                        // since the stage "Logs" popup in Jenkins only shows the last lines.
-                                        sh '''#!/bin/bash
-                                            set -o pipefail
-                                            bash ./src/test/resources/ci/scripts/run.sh 2>&1 | tee "console-${TEST_GROUP}.log"
-                                        '''
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                post {
-                    always {
-                        junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
-                        // Copy into a per-shard folder so artifacts from parallel shards don't overwrite each other.
-                        sh '''
-                            mkdir -p "artifacts/${TEST_GROUP}"
-                            cp -r build/reports "artifacts/${TEST_GROUP}/" 2>/dev/null || true
-                            cp build/junit.out remoteServer.log "artifacts/${TEST_GROUP}/" 2>/dev/null || true
-                            cp "console-${TEST_GROUP}.log" "artifacts/${TEST_GROUP}/" 2>/dev/null || true
-                        '''
-                        archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
-                        sh '''
-                            ./gradlew --stop || true
-                            pkill -f idea.main || true
-                            pkill Xvfb || true
-                            pkill metacity || true
-                            rm -rf "$HOME/customInstallDir" || true
-                        '''
-                    }
+                stage('Language Server tests') {
+                    when { expression { shouldRunGroup('Language-Server') } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
+                    steps { script { runGroup('Language-Server') } }
+                    post { always { script { collectGroupResults('Language-Server') } } }
                 }
             }
         }
