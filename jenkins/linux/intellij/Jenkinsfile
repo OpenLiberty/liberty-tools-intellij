@@ -30,7 +30,8 @@ pipeline {
 
     options {
         skipDefaultCheckout(true)
-        disableConcurrentBuilds()
+        // Each PR is its own job in a multibranch pipeline, so this only aborts older builds of the same PR.
+        disableConcurrentBuilds abortPrevious: true
         buildDiscarder(logRotator(numToKeepStr: '20'))
         timeout(time: 6, unit: 'HOURS')
     }
