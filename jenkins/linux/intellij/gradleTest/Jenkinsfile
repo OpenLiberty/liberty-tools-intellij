@@ -1,3 +1,4 @@
+// Gradle tests (the Maven tests are in mavenTest/Jenkinsfile), including all language server tests.
 // Test classes executed by each shard. Every shard runs on its own pod (own IDE, display and
 // ports), so shards can safely run in parallel even though the tests use fixed ports
 // (robot server 8082, Liberty 9080).
@@ -7,17 +8,11 @@
 def shardClasses(String shard) {
     def pkg = 'io.openliberty.tools.intellij.it.'
     def shards = [
-        'MP'        : ['GradleSingleModMPProjectTest',
-                       'MavenSingleModMPProjectTest'],
-        'MP-SID'    : ['GradleSingleModMPSIDProjectTest',
-                       'MavenSingleModMPSIDProjectTest'],
-        'Misc'      : ['MavenMPMultipleProjectTest',
-                       'GradleSingleModCustomWLPInstallProjectTest',
-                       'MavenSingleModCustomWLPInstallProjectTest',
+        'MP'        : ['GradleSingleModMPProjectTest'],
+        'MP-SID'    : ['GradleSingleModMPSIDProjectTest'],
+        'Misc'      : ['GradleSingleModCustomWLPInstallProjectTest',
                        'GradleSingleModMPCfgProjectTest',
-                       'MavenSingleModMPCfgProjectTest',
-                       'GradleSingleModNLTRestProjectTest',
-                       'MavenSingleModNLTRestProjectTest'],
+                       'GradleSingleModNLTRestProjectTest'],
         'Language-Server': ['GradleSingleModLSTest',
                             'GradleSingleModMPLSTest',
                             'GradleSingleModJakartaLSTest']
@@ -162,12 +157,12 @@ pipeline {
         success {
             githubNotify status: 'SUCCESS',
                 description: 'IntelliJ UI tests passed',
-                context: 'jenkins/intellij-ui-tests'
+                context: 'jenkins/intellij-ui-tests-gradleTest'
         }
         failure {
             githubNotify status: 'FAILURE',
                 description: 'IntelliJ UI tests failed',
-                context: 'jenkins/intellij-ui-tests'
+                context: 'jenkins/intellij-ui-tests-gradleTest'
         }
     }
 }
