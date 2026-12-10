@@ -36,6 +36,15 @@ spec:
 '''
 }
 
+// Only poll main and forward-dev-4Q (other branches and PRs will not be polled).
+def isScheduledBranch() {
+    def targetBranches = [
+        'main',
+        'forward-dev-4Q'
+    ] as Set
+    return env.BRANCH_NAME in targetBranches
+}
+
 // When TEST_CLASS is set, only the group that contains it runs.
 def shouldRunGroup(String group) {
     def requested = params.TEST_CLASS?.trim()
@@ -102,6 +111,11 @@ pipeline {
         disableConcurrentBuilds abortPrevious: true
         buildDiscarder(logRotator(numToKeepStr: '20'))
         timeout(time: 6, unit: 'HOURS')
+    }
+
+    // Poll SCM every 10 minutes on target branches only; builds only if new commits were detected.
+    triggers {
+        pollSCM(isScheduledBranch() ? 'H/10 * * * *' : '')
     }
 
     parameters {
