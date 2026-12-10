@@ -156,4 +156,18 @@ pipeline {
             }
         }
     }
+
+    // Reports one status for the whole build, after all groups finish.
+    post {
+        success {
+            githubNotify status: 'SUCCESS',
+                description: 'IntelliJ UI tests passed',
+                context: 'jenkins/intellij-ui-tests'
+        }
+        failure {
+            githubNotify status: 'FAILURE',
+                description: 'IntelliJ UI tests failed',
+                context: 'jenkins/intellij-ui-tests'
+        }
+    }
 }
