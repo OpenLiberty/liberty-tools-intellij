@@ -1,4 +1,4 @@
-// Gradle tests (the Maven tests are in mavenTest/Jenkinsfile), including all language server tests.
+// Gradle tests, including all language server tests.
 // Test classes executed by each shard. Every shard runs on its own pod (own IDE, display and
 // ports), so shards can safely run in parallel even though the tests use fixed ports
 // (robot server 8082, Liberty 9080).
