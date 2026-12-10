@@ -105,7 +105,7 @@ pipeline {
     }
 
     parameters {
-        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class (or pattern) passed to gradle --tests. Only the shard containing a matching class runs. Empty runs all shards in parallel.')
+        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.MavenSingleModMPProjectTest. Only the shard containing it runs; the build fails if no shard has it. Empty runs all shards in parallel.')
     }
 
     environment {
@@ -113,6 +113,11 @@ pipeline {
     }
 
     stages {
+        stage('Validate TEST_CLASS') {
+            when { expression { params.TEST_CLASS?.trim() && !['MP', 'MP-SID', 'Misc'].any { shouldRunGroup(it) } } }
+            steps { error "TEST_CLASS '${params.TEST_CLASS}' does not match any test class of this job." }
+        }
+
         stage('UI tests') {
             parallel {
                 stage('MP tests') {
@@ -139,20 +144,6 @@ pipeline {
                     post { always { script { collectGroupResults('Misc') } } }
                 }
             }
-        }
-    }
-
-    // Reports one status for the whole build, after all groups finish.
-    post {
-        success {
-            githubNotify status: 'SUCCESS',
-                description: 'IntelliJ UI tests passed',
-                context: 'jenkins/intellij-ui-tests-mavenTest'
-        }
-        failure {
-            githubNotify status: 'FAILURE',
-                description: 'IntelliJ UI tests failed',
-                context: 'jenkins/intellij-ui-tests-mavenTest'
         }
     }
 }
