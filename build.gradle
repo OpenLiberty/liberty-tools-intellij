@@ -213,6 +213,10 @@ intellijPlatformTesting.runIde {
 test {
     useJUnitPlatform()
 
+    // This uber jar bundles lsp4j 1.0.0, whose Diagnostic.getMessage() returns Either instead of String.
+    // Depending on classpath order it can shadow the lsp4j the tests are compiled against.
+    classpath = classpath.filter { it.name != 'org.eclipse.lsp4jakarta.ls-jar-with-dependencies.jar' }
+
     testLogging {
         showStandardStreams = true
         exceptionFormat = 'full'
