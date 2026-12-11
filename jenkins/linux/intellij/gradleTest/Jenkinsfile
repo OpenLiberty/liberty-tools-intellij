@@ -39,6 +39,13 @@ spec:
       limits:
         cpu: "6"
         memory: 20Gi
+    volumeMounts:
+    - name: docker-sock
+      mountPath: /var/run/docker.sock
+  volumes:
+  - name: docker-sock
+    hostPath:
+      path: /var/run/docker.sock
 '''
 }
 
@@ -57,6 +64,7 @@ def runGroup(String group) {
     stage("Install UI Test Dependencies (XVFB)-${group}") {
         sh 'sudo apt-get update -q'
         sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
+        sh 'sudo chmod 666 /var/run/docker.sock || true'
     }
 
     stage("Build plugin-${group}") {
