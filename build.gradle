@@ -32,7 +32,6 @@ allprojects {
 }
 
 repositories {
-    mavenCentral()
     maven {
         url 'https://repo.eclipse.org/content/repositories/snapshots'
     }
@@ -67,6 +66,13 @@ repositories {
         defaultRepositories()
     }
     mavenLocal() // TODO remove once Liberty LS is publicly available
+    // Last to reduce Maven Central rate limiting (HTTP 429); skip groups served by JetBrains repositories.
+    mavenCentral {
+        content {
+            excludeGroup("idea")
+            excludeGroupByRegex("com\\.jetbrains\\.intellij(\\..*)?")
+        }
+    }
 }
 
 configurations {
@@ -206,6 +212,10 @@ intellijPlatformTesting.runIde {
 
 test {
     useJUnitPlatform()
+
+    // This uber jar bundles lsp4j 1.0.0, whose Diagnostic.getMessage() returns Either instead of String.
+    // Depending on classpath order it can shadow the lsp4j the tests are compiled against.
+    classpath = classpath.filter { it.name != 'org.eclipse.lsp4jakarta.ls-jar-with-dependencies.jar' }
 
     testLogging {
         showStandardStreams = true
