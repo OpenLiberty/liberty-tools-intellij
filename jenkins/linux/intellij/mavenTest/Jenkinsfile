@@ -8,12 +8,17 @@
 def shardClasses(String shard) {
     def pkg = 'io.openliberty.tools.intellij.it.'
     def shards = [
-        'MP'        : ['MavenSingleModMPProjectTest'],
-        'MP-SID'    : ['MavenSingleModMPSIDProjectTest'],
-        'Misc'      : ['MavenMPMultipleProjectTest',
-                       'MavenSingleModCustomWLPInstallProjectTest',
-                       'MavenSingleModMPCfgProjectTest',
-                       'MavenSingleModNLTRestProjectTest']
+        // Liberty Tools actions (start, debug, run tests, start in container, ...) on a Liberty project.
+        'LT-Actions'           : ['MavenSingleModMPProjectTest'],
+        // Same actions on a project with a space in the directory name (SID).
+        'LT-Actions-SID'       : ['MavenSingleModMPSIDProjectTest'],
+        // Liberty Tools on other project variations: Gradle + Maven projects in one workspace,
+        // custom Liberty install, Run/Debug configuration creation, and a non Liberty Tools
+        // compliant REST project.
+        'LT-Project-Variations': ['MavenMPMultipleProjectTest',
+                                  'MavenSingleModCustomWLPInstallProjectTest',
+                                  'MavenSingleModMPCfgProjectTest',
+                                  'MavenSingleModNLTRestProjectTest']
     ]
     return shards[shard].collect { pkg + it }
 }
@@ -42,7 +47,7 @@ def shouldRunGroup(String group) {
     return !requested || shardClasses(group).contains(requested)
 }
 
-// Scripted stages so each stage name carries the group, e.g. "Run tests-MP".
+// Scripted stages so each stage name carries the group, e.g. "Run tests-LT-Actions".
 def runGroup(String group) {
     stage("Checkout-${group}") {
         checkout scm
@@ -114,34 +119,34 @@ pipeline {
 
     stages {
         stage('Validate TEST_CLASS') {
-            when { expression { params.TEST_CLASS?.trim() && !['MP', 'MP-SID', 'Misc'].any { shouldRunGroup(it) } } }
+            when { expression { params.TEST_CLASS?.trim() && !['LT-Actions', 'LT-Actions-SID', 'LT-Project-Variations'].any { shouldRunGroup(it) } } }
             steps { error "TEST_CLASS '${params.TEST_CLASS}' does not match any test class of this job." }
         }
 
         stage('UI tests') {
             parallel {
-                stage('MP tests') {
-                    when { expression { shouldRunGroup('MP') } }
+                stage('LT Actions tests') {
+                    when { expression { shouldRunGroup('LT-Actions') } }
                     agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
-                    steps { script { runGroup('MP') } }
-                    post { always { script { collectGroupResults('MP') } } }
+                    steps { script { runGroup('LT-Actions') } }
+                    post { always { script { collectGroupResults('LT-Actions') } } }
                 }
 
-                stage('MP SID tests') {
-                    when { expression { shouldRunGroup('MP-SID') } }
+                stage('LT Actions SID tests') {
+                    when { expression { shouldRunGroup('LT-Actions-SID') } }
                     agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
-                    steps { script { runGroup('MP-SID') } }
-                    post { always { script { collectGroupResults('MP-SID') } } }
+                    steps { script { runGroup('LT-Actions-SID') } }
+                    post { always { script { collectGroupResults('LT-Actions-SID') } } }
                 }
 
-                stage('Misc tests') {
-                    when { expression { shouldRunGroup('Misc') } }
+                stage('LT Project Variations tests') {
+                    when { expression { shouldRunGroup('LT-Project-Variations') } }
                     agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
-                    steps { script { runGroup('Misc') } }
-                    post { always { script { collectGroupResults('Misc') } } }
+                    steps { script { runGroup('LT-Project-Variations') } }
+                    post { always { script { collectGroupResults('LT-Project-Variations') } } }
                 }
             }
         }
