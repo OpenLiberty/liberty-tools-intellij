@@ -104,6 +104,11 @@ def runUnitGroup(String group) {
         checkout scm
     }
 
+    // Download the Maven plugins and dependencies up front so the tests' project import does not time out.
+    stage("Prefetch Maven dependencies-${group}") {
+        sh 'mvn -B -ntp -f src/test/resources/projects/maven/jakarta-sample/pom.xml dependency:resolve-plugins dependency:resolve'
+    }
+
     stage("Run tests-${group}") {
         def testClass = params.TEST_CLASS?.trim() ?: shardClasses(group)[0]
         withEnv(["TEST_CLASS=${testClass}", "TEST_GROUP=${group}"]) {

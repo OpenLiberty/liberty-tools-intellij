@@ -74,7 +74,8 @@ public abstract class BaseJakartaTest extends MavenImportingTestCase {
         });
         // waitForFuture pumps the IDE event queue while blocking on EDT, preventing deadlock
         // with Maven sync coroutines that need to dispatch events back to the EDT.
-        PlatformTestUtil.waitForFuture(importFuture);
+        // The default 120s limit is too short when Maven has to download plugins on a cold repository.
+        PlatformTestUtil.waitForFuture(importFuture, 600_000L);
         if (importError.get() != null) {
             throw importError.get();
         }
