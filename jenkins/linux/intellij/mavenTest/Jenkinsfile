@@ -2,9 +2,10 @@
 // Test classes executed by each shard. Every shard runs on its own pod (own IDE, display and
 // ports), so shards can safely run in parallel even though the tests use fixed ports
 // (robot server 8082, Liberty 9080).
-// The namespace ResourceQuota allows 16 CPU / 64Gi of requests, and each shard pod requests
-// 3 CPU / 12Gi, so the 3 shards of this job use 9 CPU / 36Gi. The gradleTest job uses 4 shards (12 CPU / 48Gi),
-// so running both jobs at the same time needs a larger quota or one of them will wait for free pods.
+// The namespace ResourceQuota allows 16 CPU / 64Gi of requests. Each shard pod requests about
+// 3.15 CPU / 13Gi (3 CPU / 12Gi plus the 150m CPU / 1Gi Docker sidecar), so the 3 shards of this job use about 9.45 CPU / 39Gi.
+// The gradleTest job uses 4 shards (about 12.6 CPU / 52Gi), so running both jobs at the same time
+// needs a larger quota or one of them will wait for free pods.
 def shardClasses(String shard) {
     def pkg = 'io.openliberty.tools.intellij.it.'
     def shards = [
