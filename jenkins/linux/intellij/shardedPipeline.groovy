@@ -38,16 +38,28 @@ def shardClasses(Map cfg, String shard) {
     return cfg.shards[shard].collect { cfg.testPackage + it }
 }
 
-// Shards to run: all of them, or only those containing the requested TEST_CLASS.
-def selectShards(Map cfg) {
+// Classes requested through TEST_CLASS (one or more, separated by whitespace); empty means all.
+def requestedClasses() {
     def requested = params.TEST_CLASS?.trim()
-    def selected = []
-    for (shard in cfg.shards.keySet().toList()) {
-        if (!requested || shardClasses(cfg, shard).contains(requested)) {
-            selected << shard
-        }
-    }
-    return selected
+    return requested ? requested.split(/\s+/).toList() : []
+}
+
+// Classes a shard runs: all of its classes, or only those of the requested ones that it contains.
+def classesToRun(Map cfg, String shard) {
+    def requested = requestedClasses()
+    def all = shardClasses(cfg, shard)
+    return requested ? requested.findAll { all.contains(it) } : all
+}
+
+// Shards to run: all of them, or only those containing at least one requested class.
+def selectShards(Map cfg) {
+    return cfg.shards.keySet().toList().findAll { classesToRun(cfg, it) }
+}
+
+// Requested classes that no shard contains.
+def unknownClasses(Map cfg) {
+    def known = cfg.shards.keySet().toList().collectMany { shardClasses(cfg, it) }
+    return requestedClasses().findAll { !known.contains(it) }
 }
 
 // Scripted stages so each stage name carries the shard, e.g. "Run tests-LT-Actions".
@@ -66,9 +78,7 @@ def runShard(Map cfg, String shard) {
     }
 
     stage("Run tests-${shard}") {
-        def requested = params.TEST_CLASS?.trim()
-        def classes = requested ? [requested] : shardClasses(cfg, shard)
-        withEnv(["TEST_CLASS=${classes.join(' ')}", "TEST_GROUP=${shard}"]) {
+        withEnv(["TEST_CLASS=${classesToRun(cfg, shard).join(' ')}", "TEST_GROUP=${shard}"]) {
             // Also save this shard's full output to its own file (archived by collectShardResults),
             // since the stage "Logs" popup in Jenkins only shows the last lines.
             sh '''#!/bin/bash
@@ -129,7 +139,7 @@ def runShardedPipeline(Map cfg) {
         buildDiscarder(logRotator(numToKeepStr: '20')),
         parameters([
             string(name: 'TEST_CLASS', defaultValue: '',
-                   description: "Fully qualified test class passed to gradle --tests, e.g. ${cfg.testPackage}${cfg.testClassExample}. Only the shard containing it runs; the build fails if no shard has it. Empty runs all shards in parallel.".toString())
+                   description: "Fully qualified test class passed to gradle --tests, e.g. ${cfg.testPackage}${cfg.testClassExample}. Several classes can be separated by spaces. Only the shards containing them run, each with its own classes; the build fails if any class is not in a shard. Empty runs all shards in parallel.".toString())
         ])
     ])
 
@@ -137,8 +147,9 @@ def runShardedPipeline(Map cfg) {
         def selected = selectShards(cfg)
 
         stage('Validate TEST_CLASS') {
-            if (!selected) {
-                error "TEST_CLASS '${params.TEST_CLASS}' does not match any test class of this job."
+            def unknown = unknownClasses(cfg)
+            if (unknown) {
+                error "TEST_CLASS contains classes that do not match any test class of this job: ${unknown.join(', ')}"
             }
         }
 
