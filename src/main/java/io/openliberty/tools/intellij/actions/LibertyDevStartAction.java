@@ -115,7 +115,10 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
             if(projectType.equals(LIBERTY_MAVEN_PROJECT)) {
                 buildSettingsCmd = LibertyMavenUtil.getMavenSettingsCmd(project, buildFile);
             } else {
-                buildSettingsCmd = LibertyGradleUtil.getGradleSettingsCmd(project, buildFile);
+                // Gradle submodules run from the root project, so resolve the wrapper from there
+                LibertyModule parentModule = libertyModule.getParentModule();
+                buildSettingsCmd = LibertyGradleUtil.getGradleSettingsCmd(project,
+                        parentModule != null && parentModule.getBuildFile() != null ? parentModule.getBuildFile() : buildFile);
             }
         } catch (LibertyException ex) {
             // in this case, the settings specified to mvn or gradle are invalid and an error was launched by getMavenSettingsCmd or getGradleSettingsCmd.
@@ -132,8 +135,11 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
 
         // Handle Liberty Explorer (dashboard) Start action
         // Also handle Start... action when LibertyRunConfiguration calls this
-        String start = buildSettingsCmd + (projectType.equals(LIBERTY_MAVEN_PROJECT) ? LIBERTY_MAVEN_START_CMD : LIBERTY_GRADLE_START_CMD) + mavenModuleArgs;
-        String startInContainer = buildSettingsCmd + (projectType.equals(LIBERTY_MAVEN_PROJECT) ? LIBERTY_MAVEN_START_CONTAINER_CMD : LIBERTY_GRADLE_START_CONTAINER_CMD) + mavenModuleArgs;
+        // For Gradle submodules the task is qualified with the project path (e.g. :war:libertyDev).
+        String gradleStartCmd = " " + LibertyGradleUtil.getGradleTask(libertyModule, LIBERTY_GRADLE_START_CMD.trim()) + " ";
+        String gradleStartContainerCmd = " " + LibertyGradleUtil.getGradleTask(libertyModule, LIBERTY_GRADLE_START_CONTAINER_CMD.trim()) + " ";
+        String start = buildSettingsCmd + (projectType.equals(LIBERTY_MAVEN_PROJECT) ? LIBERTY_MAVEN_START_CMD : gradleStartCmd) + mavenModuleArgs;
+        String startInContainer = buildSettingsCmd + (projectType.equals(LIBERTY_MAVEN_PROJECT) ? LIBERTY_MAVEN_START_CONTAINER_CMD : gradleStartContainerCmd) + mavenModuleArgs;
         if (runInContainer) {
             startCmd = startInContainer;
         } else if (libertyModule.isCustom()) {
@@ -178,7 +184,7 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
                 return;
             }
         } else {
-            executionDir = buildFile.getParent().getPath();
+            executionDir = LibertyGradleUtil.getGradleExecutionDir(libertyModule);
         }
         String cdToProjectCmd = "cd \"" + executionDir + "\"";
         LibertyActionUtil.executeCommand(widget, cdToProjectCmd, startCmd);
