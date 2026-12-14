@@ -32,7 +32,6 @@ allprojects {
 }
 
 repositories {
-    mavenCentral()
     maven {
         url 'https://repo.eclipse.org/content/repositories/snapshots'
     }
@@ -67,6 +66,13 @@ repositories {
         defaultRepositories()
     }
     mavenLocal() // TODO remove once Liberty LS is publicly available
+    // Last to reduce Maven Central rate limiting (HTTP 429); skip groups served by JetBrains repositories.
+    mavenCentral {
+        content {
+            excludeGroup("idea")
+            excludeGroupByRegex("com\\.jetbrains\\.intellij(\\..*)?")
+        }
+    }
 }
 
 configurations {
