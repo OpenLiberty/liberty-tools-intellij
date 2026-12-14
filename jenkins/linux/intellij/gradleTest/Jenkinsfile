@@ -128,7 +128,7 @@ pipeline {
             parallel {
                 stage('LT Actions tests') {
                     when { expression { shouldRunGroup('LT-Actions') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
                     steps { script { runGroup('LT-Actions') } }
                     post { always { script { collectGroupResults('LT-Actions') } } }
@@ -136,7 +136,7 @@ pipeline {
 
                 stage('LT Actions SID tests') {
                     when { expression { shouldRunGroup('LT-Actions-SID') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
                     steps { script { runGroup('LT-Actions-SID') } }
                     post { always { script { collectGroupResults('LT-Actions-SID') } } }
@@ -144,7 +144,7 @@ pipeline {
 
                 stage('LT Project Variations tests') {
                     when { expression { shouldRunGroup('LT-Project-Variations') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
                     steps { script { runGroup('LT-Project-Variations') } }
                     post { always { script { collectGroupResults('LT-Project-Variations') } } }
@@ -152,7 +152,7 @@ pipeline {
 
                 stage('Language Server tests') {
                     when { expression { shouldRunGroup('Language-Server') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
+                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
                     tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
                     steps { script { runGroup('Language-Server') } }
                     post { always { script { collectGroupResults('Language-Server') } } }
