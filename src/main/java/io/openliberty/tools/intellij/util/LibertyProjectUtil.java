@@ -245,7 +245,14 @@ public class LibertyProjectUtil {
         if (buildFileType.equals(Constants.ProjectType.LIBERTY_MAVEN_PROJECT)) {
             indexedVFiles = readIndex(project, "pom.xml");
         } else {
+            // Groovy and Kotlin DSL build files
             indexedVFiles = readIndex(project, "build.gradle");
+            Collection<VirtualFile> kotlinVFiles = readIndex(project, "build.gradle.kts");
+            if (kotlinVFiles != null && !kotlinVFiles.isEmpty()) {
+                List<VirtualFile> all = new ArrayList<>(indexedVFiles != null ? indexedVFiles : List.of());
+                all.addAll(kotlinVFiles);
+                indexedVFiles = all;
+            }
         }
         if (indexedVFiles != null) {
             for (VirtualFile vFile : indexedVFiles) {
@@ -262,6 +269,9 @@ public class LibertyProjectUtil {
                     }
                     // check if valid pom.xml or build.gradle, or if part of Liberty project
                     if (filter.matches(project, buildFile, vFile)) {
+                        if (!buildFile.isValidBuildFile() && isLibertyProject(vFile)) {
+                            buildFile.validContainerVersion = true;
+                        }
                         buildFile.setBuildFile(vFile);
                         buildFile.setProjectType(buildFileType);
                         collectedBuildFiles.add(buildFile);
@@ -293,6 +303,29 @@ public class LibertyProjectUtil {
             }
         }
         return poms;
+    }
+
+    /**
+     * Returns every {@code settings.gradle} and {@code settings.gradle.kts} in the project, excluding those
+     * inside build-output directories. Used to find Gradle aggregators, which may not have a build file
+     * or configure the Liberty plugin.
+     *
+     * @param project the IntelliJ project
+     * @return the matching settings files, or an empty list if the index could not be read
+     */
+    public static List<VirtualFile> getAllGradleSettingsFiles(Project project) {
+        List<VirtualFile> settingsFiles = new ArrayList<>();
+        for (String name : new String[]{"settings.gradle", "settings.gradle.kts"}) {
+            Collection<VirtualFile> indexedVFiles = readIndex(project, name);
+            if (indexedVFiles != null) {
+                for (VirtualFile vFile : indexedVFiles) {
+                    if (!isBuildOutputFile(vFile)) {
+                        settingsFiles.add(vFile);
+                    }
+                }
+            }
+        }
+        return settingsFiles;
     }
 
     // Wrap the search for files in a runReadAction() to handle the read action required problem.

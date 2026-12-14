@@ -34,7 +34,18 @@ public class LibertyModules {
     private static LibertyModules instance = null;
 
     // key is build file associated with the Liberty project
-    Map<VirtualFile, LibertyModule> libertyModules;
+    private final Map<VirtualFile, LibertyModule> libertyModules;
+
+    /**
+     * Comparator to sort Liberty modules: Maven projects first, then Gradle projects,
+     * ordered alphabetically by project name.
+     */
+    private static final Comparator<LibertyModule> MODULE_COMPARATOR = (m1, m2) -> {
+        if (!m1.getProjectType().equals(m2.getProjectType())) {
+            return m1.getProjectType().equals(Constants.ProjectType.LIBERTY_MAVEN_PROJECT) ? -1 : 1;
+        }
+        return m1.getName().compareTo(m2.getName());
+    };
 
     /**
      * Cache of the last-known {@link LibertyModule.AppState} for each build-file path.
@@ -174,6 +185,8 @@ public class LibertyModules {
                 if (meta.isAggregator()) {
                     nodes.put(key, new PomNode(dir, buildFile, meta));
                 }
+            } else {
+                module.setBuildMetadata(new GradleProjectMetadata(dir, project));
             }
         }
         // Clear stale relationships from any previous scan before re-wiring.
@@ -239,6 +252,58 @@ public class LibertyModules {
                 LibertyModule child = byDir.get(childDir);
                 if (child != null && child != aggregator && child.getParentModule() == null
                         && !isAncestorOrSelf(child, aggregator)) {
+                    child.setParentModule(aggregator);
+                    aggregator.addChildLibertyModule(child);
+                }
+            }
+        }
+
+        linkGradleModules(project, byDir);
+    }
+
+    /**
+     * Wires the Gradle modules into the multi-module model. Every {@code settings.gradle(.kts)} that
+     * includes a registered Gradle Liberty module, directly, is an aggregator; the aggregator is registered
+     * when it is not a Liberty module itself, and each included Liberty module is linked to it. A settings
+     * file may exist without a build file, so the aggregator's build file falls back to the settings file.
+     */
+    private void linkGradleModules(Project project, Map<String, LibertyModule> byDir) {
+        for (VirtualFile settingsFile : LibertyProjectUtil.getAllGradleSettingsFiles(project)) {
+            if (settingsFile.getParent() == null) continue;
+            File dir = new File(settingsFile.getParent().getPath());
+            String key = canonicalPath(dir);
+            LibertyModule existing = byDir.get(key);
+            if (existing != null && !existing.getProjectType().equals(Constants.ProjectType.LIBERTY_GRADLE_PROJECT)) continue;
+
+            GradleProjectMetadata meta = existing != null && existing.getBuildMetadata() instanceof GradleProjectMetadata
+                    ? (GradleProjectMetadata) existing.getBuildMetadata() : new GradleProjectMetadata(dir, project);
+            if (!meta.isAggregator()) continue;
+
+            List<LibertyModule> children = new ArrayList<>();
+            for (File subDir : meta.getSubprojectDirs().values()) {
+                LibertyModule child = byDir.get(canonicalPath(subDir));
+                if (child != null && child.getProjectType().equals(Constants.ProjectType.LIBERTY_GRADLE_PROJECT)
+                        && !key.equals(canonicalPath(subDir)) && !children.contains(child)) {
+                    children.add(child);
+                }
+            }
+            if (children.isEmpty()) continue;
+
+            LibertyModule aggregator = existing;
+            if (aggregator == null) {
+                File buildFile = GradleProjectMetadata.findBuildFile(dir);
+                VirtualFile aggregatorFile = LocalFileSystem.getInstance()
+                        .refreshAndFindFileByIoFile(buildFile != null ? buildFile : new File(settingsFile.getPath()));
+                if (aggregatorFile == null) continue;
+                aggregator = new LibertyModule(project, aggregatorFile, meta.getProjectName(),
+                        Constants.ProjectType.LIBERTY_GRADLE_PROJECT, false);
+                aggregator.setBuildMetadata(meta);
+                aggregator = addLibertyModule(aggregator);
+                byDir.put(key, aggregator);
+                LOGGER.debug("Registered Gradle aggregator module: " + meta.getProjectName() + " at " + key);
+            }
+            for (LibertyModule child : children) {
+                if (child != aggregator && child.getParentModule() == null && !isAncestorOrSelf(child, aggregator)) {
                     child.setParentModule(aggregator);
                     aggregator.addChildLibertyModule(child);
                 }
@@ -370,7 +435,7 @@ public class LibertyModules {
      * Returns all build files as a list of strings associated with the Liberty project.
      * Used for Liberty run configuration
      *
-     * @param project
+     * @param project current project
      * @return List<String> Liberty project build files as strings
      */
     public List<String> getLibertyBuildFilesAsString(Project project) {
@@ -401,6 +466,7 @@ public class LibertyModules {
                 }
             });
         }
+        supportedLibertyModules.sort(MODULE_COMPARATOR);
         return supportedLibertyModules;
     }
 
@@ -421,7 +487,50 @@ public class LibertyModules {
                 }
             });
         }
+        supportedLibertyModules.sort(MODULE_COMPARATOR);
         return supportedLibertyModules;
+    }
+
+    /**
+     * Returns all top-level Liberty modules for the given project (i.e. modules with no parent module).
+     * Sorted with Maven projects first, then Gradle projects, ordered alphabetically by project name.
+     *
+     * @param project current project
+     * @return top-level Liberty modules for the given project
+     */
+    public List<LibertyModule> getTopLevelLibertyModules(Project project) {
+        ArrayList<LibertyModule> topLevelModules = new ArrayList<>();
+        synchronized (libertyModules) {
+            libertyModules.values().forEach(libertyModule -> {
+                if (project.equals(libertyModule.getProject()) && libertyModule.getParentModule() == null) {
+                    topLevelModules.add(libertyModule);
+                }
+            });
+        }
+        topLevelModules.sort(MODULE_COMPARATOR);
+        return topLevelModules;
+    }
+
+    /**
+     * Returns all top-level Liberty modules with the supported project type(s) for the given project
+     * (i.e. modules with no parent module).
+     * Sorted with Maven projects first, then Gradle projects, ordered alphabetically by project name.
+     *
+     * @param project current project
+     * @param projectTypes supported project types to filter by
+     * @return top-level Liberty modules with the given project type(s)
+     */
+    public List<LibertyModule> getTopLevelLibertyModules(Project project, List<Constants.ProjectType> projectTypes) {
+        ArrayList<LibertyModule> topLevelModules = new ArrayList<>();
+        synchronized (libertyModules) {
+            libertyModules.values().forEach(libertyModule -> {
+                if (project.equals(libertyModule.getProject()) && libertyModule.getParentModule() == null && projectTypes.contains(libertyModule.getProjectType())) {
+                    topLevelModules.add(libertyModule);
+                }
+            });
+        }
+        topLevelModules.sort(MODULE_COMPARATOR);
+        return topLevelModules;
     }
 
     /**
