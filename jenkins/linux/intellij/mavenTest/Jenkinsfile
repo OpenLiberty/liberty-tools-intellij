@@ -20,7 +20,7 @@ pipeline {
     }
 
     stages {
-        stage('Sharded UI tests') {
+        stage('LTI Maven Tests') {
             steps {
                 script {
                     def pipelineLogic

@@ -32,13 +32,13 @@ spec:
 '''
 
 // Fully qualified test classes of a shard.
-static def shardClasses(Map cfg, String shard) {
+def shardClasses(Map cfg, String shard) {
     return cfg.shards[shard].collect { cfg.testPackage + it }
 }
 
 // Classes requested through TEST_CLASS (one or more, separated by whitespace); empty means all.
 def requestedClasses() {
-    def requested = (params.TEST_CLASS as String)?.trim()
+    def requested = params.TEST_CLASS?.toString()?.trim()
     return requested ? requested.split(/\s+/).toList() : []
 }
 
