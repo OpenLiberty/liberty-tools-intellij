@@ -1,7 +1,7 @@
 // Gradle tests, including all language server tests.
 // The shared pipeline logic lives in jenkins/linux/intellij/shardedPipeline.groovy.
 // To add a shard or a test class, edit the shards map below.
-// Keep this job at 4 shards or fewer (see the ResourceQuota notes in shardedPipeline.groovy).
+// Keep this job at 5 shards or fewer (see the ResourceQuota notes in shardedPipeline.groovy).
 
 pipeline {
     // Each shard runs on its own pod, started by the shared script.
@@ -51,7 +51,12 @@ pipeline {
                                                       'GradleSingleModNLTRestProjectTest'],
                             'Language-Server'      : ['GradleSingleModLSTest',
                                                       'GradleSingleModMPLSTest',
-                                                      'GradleSingleModJakartaLSTest']
+                                                      'GradleSingleModJakartaLSTest'],
+                            // LSP4Jakarta unit tests.
+                            'Jakarta-Unit'         : ['io.openliberty.tools.intellij.lsp4jakarta.it.*']
+                        ],
+                        podTemplates: [
+                            'Jakarta-Unit'         : 'taas-default-pod-template-u24'
                         ]
                     )
                 }

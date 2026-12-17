@@ -33,7 +33,12 @@ spec:
 
 // Fully qualified test classes of a shard.
 def shardClasses(Map cfg, String shard) {
-    return cfg.shards[shard].collect { cfg.testPackage + it }
+    return cfg.shards[shard].collect { it.contains('.') ? it : cfg.testPackage + it }
+}
+
+// Pod template of a shard.
+def podTemplateFor(Map cfg, String shard) {
+    return cfg.podTemplates?.get(shard) ?: POD_TEMPLATE
 }
 
 // Classes requested through TEST_CLASS (one or more, separated by whitespace); empty means all.
@@ -110,7 +115,7 @@ def collectShardResults(String shard) {
 
 // Runs one shard on its own pod.
 def runShardOnPod(Map cfg, String shard) {
-    podTemplate(inheritFrom: POD_TEMPLATE, yamlMergeStrategy: merge(), yaml: POD_YAML) {
+    podTemplate(inheritFrom: podTemplateFor(cfg, shard), yamlMergeStrategy: merge(), yaml: POD_YAML) {
         node(env.POD_LABEL) {
             def jdkHome = tool name: JDK_TOOL, type: 'jdk'
             def mavenHome = tool name: MAVEN_TOOL, type: 'maven'
@@ -130,6 +135,7 @@ def runShardOnPod(Map cfg, String shard) {
 //   testPackage: package prefix of the test classes.
 //   shards:      Map of shard name -> list of test class names (without package).
 //                Adding a shard or a test class is a change to this map only.
+//   podTemplates: optional Map of shard name -> pod template, instead of POD_TEMPLATE.
 def runShards(Map cfg) {
     def selected = selectShards(cfg)
 
