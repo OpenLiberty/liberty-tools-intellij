@@ -1,0 +1,60 @@
+// Maven tests.
+// The shared pipeline logic lives in jenkins/linux/intellij/shardedPipeline.groovy.
+// To add a shard or a test class, edit the shards map below.
+// This job uses 3 shards (about 9.45 CPU / 39Gi); see the ResourceQuota notes in shardedPipeline.groovy.
+
+pipeline {
+    // Each shard runs on its own pod, started by the shared script.
+    agent none
+
+    options {
+        skipDefaultCheckout(true)
+        // Each PR is its own job in a multibranch pipeline, so this only aborts older builds of the same PR.
+        disableConcurrentBuilds abortPrevious: true
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 6, unit: 'HOURS')
+    }
+
+    // Poll SCM every 10 minutes on branches (excluding PRs); builds only if new commits were detected.
+    triggers {
+        pollSCM(!env.CHANGE_ID ? 'H/10 * * * *' : '')
+    }
+
+    parameters {
+        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.MavenSingleModMPProjectTest. Several classes can be separated by spaces. Only the shards containing them run, each with its own classes; the build fails if any class is not in a shard. Empty runs all shards in parallel.')
+    }
+
+    stages {
+        stage('LTI Maven Tests') {
+            steps {
+                script {
+                    def pipelineLogic
+                    // The shared script is in this repository, so a short-lived pod is needed to check it out and load it.
+                    podTemplate(inheritFrom: 'taas-default-pod-template-with-docker-u24') {
+                        node(POD_LABEL) {
+                            checkout scm
+                            pipelineLogic = load 'jenkins/linux/intellij/shardedPipeline.groovy'
+                        }
+                    }
+
+                    pipelineLogic.runShards(
+                        testPackage: 'io.openliberty.tools.intellij.it.',
+                        shards: [
+                            // Liberty Tools actions (start, debug, run tests, start in container, ...) on a Liberty project.
+                            'LT-Actions'           : ['MavenSingleModMPProjectTest'],
+                            // Same actions on a project with a space in the directory name (SID).
+                            'LT-Actions-SID'       : ['MavenSingleModMPSIDProjectTest'],
+                            // Liberty Tools on other project variations: Gradle + Maven projects in one workspace,
+                            // custom Liberty install, Run/Debug configuration creation, and a non Liberty Tools
+                            // compliant REST project.
+                            'LT-Project-Variations': ['MavenMPMultipleProjectTest',
+                                                      'MavenSingleModCustomWLPInstallProjectTest',
+                                                      'MavenSingleModMPCfgProjectTest',
+                                                      'MavenSingleModNLTRestProjectTest']
+                        ]
+                    )
+                }
+            }
+        }
+    }
+}
