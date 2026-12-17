@@ -1734,7 +1734,7 @@ public class UIBotTestUtils {
                 }
                 else {
                     clickOnMainMenu(remoteRobot);
-                    ComponentFixture navigateMenuEntry = projectFrame.getActionMenu("Navigate", "20");
+                    ComponentFixture navigateMenuEntry = projectFrame.getActionMenu("Navigate", "30");
                     navigateMenuEntry.moveMouse();
 
                     // Click on Search Everywhere in the menu.
