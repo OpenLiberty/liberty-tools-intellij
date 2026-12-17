@@ -1,105 +1,10 @@
 // Maven tests.
-// Test classes executed by each shard. Every shard runs on its own pod (own IDE, display and
-// ports), so shards can safely run in parallel even though the tests use fixed ports
-// (robot server 8082, Liberty 9080).
-// The namespace ResourceQuota allows 16 CPU / 64Gi of requests. Each shard pod requests about
-// 3.15 CPU / 13Gi (3 CPU / 12Gi plus the 150m CPU / 1Gi Docker sidecar), so the 3 shards of this job use about 9.45 CPU / 39Gi.
-// The gradleTest job uses 4 shards (about 12.6 CPU / 52Gi), so running both jobs at the same time
-// needs a larger quota or one of them will wait for free pods.
-def shardClasses(String shard) {
-    def pkg = 'io.openliberty.tools.intellij.it.'
-    def shards = [
-        // Liberty Tools actions (start, debug, run tests, start in container, ...) on a Liberty project.
-        'LT-Actions'           : ['MavenSingleModMPProjectTest'],
-        // Same actions on a project with a space in the directory name (SID).
-        'LT-Actions-SID'       : ['MavenSingleModMPSIDProjectTest'],
-        // Liberty Tools on other project variations: Gradle + Maven projects in one workspace,
-        // custom Liberty install, Run/Debug configuration creation, and a non Liberty Tools
-        // compliant REST project.
-        'LT-Project-Variations': ['MavenMPMultipleProjectTest',
-                                  'MavenSingleModCustomWLPInstallProjectTest',
-                                  'MavenSingleModMPCfgProjectTest',
-                                  'MavenSingleModNLTRestProjectTest']
-    ]
-    return shards[shard].collect { pkg + it }
-}
-
-// Pod used by every group.
-def podYaml() {
-    return '''
-apiVersion: v1
-kind: Pod
-spec:
-  containers:
-  - name: jnlp
-    resources:
-      requests:
-        cpu: "3"
-        memory: 12Gi
-      limits:
-        cpu: "6"
-        memory: 20Gi
-'''
-}
-
-// When TEST_CLASS is set, only the group that contains it runs.
-def shouldRunGroup(String group) {
-    def requested = params.TEST_CLASS?.trim()
-    return !requested || shardClasses(group).contains(requested)
-}
-
-// Scripted stages so each stage name carries the group, e.g. "Run tests-LT-Actions".
-def runGroup(String group) {
-    stage("Checkout-${group}") {
-        checkout scm
-    }
-
-    stage("Install UI Test Dependencies (XVFB)-${group}") {
-        sh 'sudo apt-get update -q'
-        sh 'sudo apt-get install -y curl unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig'
-    }
-
-    stage("Build plugin-${group}") {
-        sh './gradlew buildPlugin -PuseLocal=false'
-    }
-
-    stage("Run tests-${group}") {
-        def requested = params.TEST_CLASS?.trim()
-        def classes = requested ? [requested] : shardClasses(group)
-        withEnv(["TEST_CLASS=${classes.join(' ')}", "TEST_GROUP=${group}"]) {
-            // Also save this group's full output to its own file (archived by collectGroupResults),
-            // since the stage "Logs" popup in Jenkins only shows the last lines.
-            sh '''#!/bin/bash
-                set -o pipefail
-                bash ./src/test/resources/ci/scripts/run.sh 2>&1 | tee "console-${TEST_GROUP}.log"
-            '''
-        }
-    }
-}
-
-def collectGroupResults(String group) {
-    junit allowEmptyResults: true, testResults: 'build/test-results/test/*.xml'
-    // Copy into a per-group folder so artifacts from parallel groups don't overwrite each other.
-    withEnv(["TEST_GROUP=${group}"]) {
-        sh '''
-            mkdir -p "artifacts/${TEST_GROUP}"
-            cp -r build/reports "artifacts/${TEST_GROUP}/" 2>/dev/null || true
-            cp build/junit.out remoteServer.log "artifacts/${TEST_GROUP}/" 2>/dev/null || true
-            cp "console-${TEST_GROUP}.log" "artifacts/${TEST_GROUP}/" 2>/dev/null || true
-        '''
-    }
-    archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
-    sh '''
-        ./gradlew --stop || true
-        pkill -f idea.main || true
-        pkill Xvfb || true
-        pkill metacity || true
-        rm -rf "$HOME/customInstallDir" || true
-    '''
-}
+// The shared pipeline logic lives in jenkins/linux/intellij/shardedPipeline.groovy.
+// To add a shard or a test class, edit the shards map below.
+// This job uses 3 shards (about 9.45 CPU / 39Gi); see the ResourceQuota notes in shardedPipeline.groovy.
 
 pipeline {
-    // Each group declares its own agent below.
+    // Each shard runs on its own pod, started by the shared script.
     agent none
 
     options {
@@ -116,43 +21,38 @@ pipeline {
     }
 
     parameters {
-        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.MavenSingleModMPProjectTest. Only the shard containing it runs; the build fails if no shard has it. Empty runs all shards in parallel.')
-    }
-
-    environment {
-        USE_LOCAL_PLUGIN = 'false'
+        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.MavenSingleModMPProjectTest. Several classes can be separated by spaces. Only the shards containing them run, each with its own classes; the build fails if any class is not in a shard. Empty runs all shards in parallel.')
     }
 
     stages {
-        stage('Validate TEST_CLASS') {
-            when { expression { params.TEST_CLASS?.trim() && !['LT-Actions', 'LT-Actions-SID', 'LT-Project-Variations'].any { shouldRunGroup(it) } } }
-            steps { error "TEST_CLASS '${params.TEST_CLASS}' does not match any test class of this job." }
-        }
+        stage('LTI Maven Tests') {
+            steps {
+                script {
+                    def pipelineLogic
+                    // The shared script is in this repository, so a short-lived pod is needed to check it out and load it.
+                    podTemplate(inheritFrom: 'taas-default-pod-template-with-docker-u24') {
+                        node(POD_LABEL) {
+                            checkout scm
+                            pipelineLogic = load 'jenkins/linux/intellij/shardedPipeline.groovy'
+                        }
+                    }
 
-        stage('UI tests') {
-            parallel {
-                stage('LT Actions tests') {
-                    when { expression { shouldRunGroup('LT-Actions') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
-                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
-                    steps { script { runGroup('LT-Actions') } }
-                    post { always { script { collectGroupResults('LT-Actions') } } }
-                }
-
-                stage('LT Actions SID tests') {
-                    when { expression { shouldRunGroup('LT-Actions-SID') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
-                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
-                    steps { script { runGroup('LT-Actions-SID') } }
-                    post { always { script { collectGroupResults('LT-Actions-SID') } } }
-                }
-
-                stage('LT Project Variations tests') {
-                    when { expression { shouldRunGroup('LT-Project-Variations') } }
-                    agent { kubernetes { inheritFrom 'taas-default-pod-template-with-docker-u24'; yamlMergeStrategy merge(); yaml podYaml() } }
-                    tools { jdk 'jdk-semeru-21.0.3'; maven 'maven-3.9.6' }
-                    steps { script { runGroup('LT-Project-Variations') } }
-                    post { always { script { collectGroupResults('LT-Project-Variations') } } }
+                    pipelineLogic.runShards(
+                        testPackage: 'io.openliberty.tools.intellij.it.',
+                        shards: [
+                            // Liberty Tools actions (start, debug, run tests, start in container, ...) on a Liberty project.
+                            'LT-Actions'           : ['MavenSingleModMPProjectTest'],
+                            // Same actions on a project with a space in the directory name (SID).
+                            'LT-Actions-SID'       : ['MavenSingleModMPSIDProjectTest'],
+                            // Liberty Tools on other project variations: Gradle + Maven projects in one workspace,
+                            // custom Liberty install, Run/Debug configuration creation, and a non Liberty Tools
+                            // compliant REST project.
+                            'LT-Project-Variations': ['MavenMPMultipleProjectTest',
+                                                      'MavenSingleModCustomWLPInstallProjectTest',
+                                                      'MavenSingleModMPCfgProjectTest',
+                                                      'MavenSingleModNLTRestProjectTest']
+                        ]
+                    )
                 }
             }
         }
