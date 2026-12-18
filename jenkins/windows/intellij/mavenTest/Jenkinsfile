@@ -1,0 +1,43 @@
+// Maven tests on Windows.
+// The shared pipeline logic lives in jenkins/windows/intellij/shardedPipeline.groovy.
+// To add a shard or a test class, edit the shards map below.
+// Shards run one after another on the Windows agent (fixed test ports).
+
+pipeline {
+    // The shared script selects the Windows agent for each shard.
+    agent none
+
+    options {
+        skipDefaultCheckout(true)
+        // Each PR is its own job in a multibranch pipeline, so this only aborts older builds of the same PR.
+        disableConcurrentBuilds abortPrevious: true
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 12, unit: 'HOURS')
+    }
+
+    parameters {
+        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.MavenSingleModMPProjectTest. Several classes can be separated by spaces. Only the shards containing them run, each with its own classes; the build fails if any class is not in a shard. Empty runs all shards.')
+    }
+
+    stages {
+        stage('LTI Maven Tests (Windows)') {
+            steps {
+                script {
+                    def pipelineLogic
+                    // The shared script is in this repository, so check it out on the agent and load it.
+                    node('liberty-tools-intellij-windows-agent') {
+                        checkout scm
+                        pipelineLogic = load 'jenkins/windows/intellij/shardedPipeline.groovy'
+                    }
+
+                    pipelineLogic.runShards(
+                        testPackage: 'io.openliberty.tools.intellij.it.',
+                        shards: [
+                            'LT-Actions'           : ['MavenSingleModMPProjectTest']
+                        ]
+                    )
+                }
+            }
+        }
+    }
+}
