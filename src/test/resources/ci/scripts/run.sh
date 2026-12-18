@@ -177,10 +177,6 @@ startIDE() {
     sleepInterval=5        # Wait interval (in seconds) between retries
     maxRetries=24          # Maximum number of attempts before timing out (24 retries × 5 seconds = 2 minutes total wait time)
     maxRetriesCap=76       # Extensions stop once maxRetries reaches this cap (24 + 4n steps; 76 retries × 5 seconds ≈ 6.3 minutes)
-    if [[ $OS == "MINGW64_NT"* ]]; then
-        # The Windows VM downloads the IDE and dependencies much more slowly.
-        maxRetriesCap=180  # 180 retries × 5 seconds ≈ 15 minutes
-    fi
 
     # Keep checking IntelliJ's liveness endpoint until it responds successfully
     while ! ${callLivenessEndpoint[@]} | grep -qF 'div'; do
