@@ -45,10 +45,35 @@ def unknownClasses(Map cfg) {
     return requestedClasses().findAll { !known.contains(it) }
 }
 
+// Stops processes left behind by a previous shard or build: Gradle daemons, the IDE, and any Liberty server
+// (java.exe) started from this workspace. On Windows an open file cannot be deleted, so a leftover Liberty
+// server holding e.g. build/wlp/lib/*.jar makes deleteDir() fail.
+def stopLeftoverProcesses() {
+    sh '''
+        ./gradlew --stop || true
+        taskkill //F //T //IM idea64.exe || true
+    '''
+    // Kill java processes whose command line points into this workspace (backslash or slash form).
+    // The script is read from stdin to avoid shell quoting issues.
+    sh('''
+        powershell -NoProfile -Command - <<'EOF' || true
+        $bs = [string][char]92
+        $ws = $env:WORKSPACE
+        $paths = @($ws, $ws.Replace($bs, '/'))
+        Get-CimInstance Win32_Process |
+            Where-Object { $_.Name -match '^javaw?\\.exe$' -and $_.CommandLine } |
+            Where-Object { $cmd = $_.CommandLine; ($paths | Where-Object { $cmd.Contains($_) }) } |
+            ForEach-Object { Write-Host "Stopping leftover process $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force }
+EOF
+    '''.stripIndent())
+}
+
 // Scripted stages so each stage name carries the shard, e.g. "Run tests-LT-Actions".
 def runShard(Map cfg, String shard) {
     stage("Checkout-${shard}") {
-        // Start from a clean workspace so a previous shard cannot affect this one.
+        // Release files locked by leftover processes, then start from a clean workspace
+        // so a previous shard cannot affect this one.
+        stopLeftoverProcesses()
         deleteDir()
         checkout scm
     }
@@ -82,12 +107,9 @@ def collectShardResults(String shard) {
         '''
     }
     archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
-    // Stop the IDE and Gradle daemons left behind so the next shard starts with free ports.
-    sh '''
-        ./gradlew --stop || true
-        taskkill //F //T //IM idea64.exe || true
-        rm -rf "$HOME/customInstallDir" || true
-    '''
+    // Stop the IDE, Gradle daemons and Liberty servers left behind so the next shard starts with free ports.
+    stopLeftoverProcesses()
+    sh 'rm -rf "$HOME/customInstallDir" || true'
 }
 
 // Runs one shard on the Windows agent.
