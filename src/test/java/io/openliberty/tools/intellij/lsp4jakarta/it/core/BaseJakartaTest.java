@@ -76,7 +76,6 @@ public abstract class BaseJakartaTest extends MavenImportingTestCase {
         // with Maven sync coroutines that need to dispatch events back to the EDT.
         // The first import downloads the Maven plugins into an empty ~/.m2, which can exceed the 2-minute default.
         PlatformTestUtil.waitForFuture(importFuture, 600_000);
-        PlatformTestUtil.waitForFuture(importFuture);
         if (importError.get() != null) {
             throw importError.get();
         }
