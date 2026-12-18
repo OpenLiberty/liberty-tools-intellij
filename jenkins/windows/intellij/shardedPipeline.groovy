@@ -82,11 +82,10 @@ def collectShardResults(String shard) {
         '''
     }
     archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true
-    // Stop the IDE and Gradle/Java daemons left behind so the next shard starts with free ports.
+    // Stop the IDE and Gradle daemons left behind so the next shard starts with free ports.
     sh '''
         ./gradlew --stop || true
         taskkill //F //T //IM idea64.exe || true
-        taskkill //F //T //IM java.exe || true
         rm -rf "$HOME/customInstallDir" || true
     '''
 }
