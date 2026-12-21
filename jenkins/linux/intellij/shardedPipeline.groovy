@@ -122,7 +122,9 @@ def runShardOnPod(Map cfg, String shard) {
             withEnv(["JAVA_HOME=${jdkHome}", "PATH+JDK=${jdkHome}/bin", "PATH+MAVEN=${mavenHome}/bin",
                      "USE_LOCAL_PLUGIN=${USE_LOCAL_PLUGIN}"]) {
                 try {
-                    runShard(cfg, shard)
+                    timeout(time: 5, unit: 'HOURS') {
+                        runShard(cfg, shard)
+                    }
                 } finally {
                     collectShardResults(shard)
                 }
