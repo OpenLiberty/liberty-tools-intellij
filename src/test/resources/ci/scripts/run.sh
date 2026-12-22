@@ -176,6 +176,7 @@ startIDE() {
     count=1
     sleepInterval=5        # Wait interval (in seconds) between retries
     maxRetries=24          # Maximum number of attempts before timing out (24 retries × 5 seconds = 2 minutes total wait time)
+    maxRetriesCap=76       # Extensions stop once maxRetries reaches this cap (24 + 4n steps; 76 retries × 5 seconds ≈ 6.3 minutes)
 
     # Keep checking IntelliJ's liveness endpoint until it responds successfully
     while ! ${callLivenessEndpoint[@]} | grep -qF 'div'; do
@@ -192,7 +193,7 @@ startIDE() {
 
         # Dynamically extend timeout if downloads are detected in the log
         if tail -n 50 remoteServer.log | grep -qiE "(downloading|download.*from)"; then
-            if [ $maxRetries -lt 60 ]; then # Prevent extending timeout beyond 60 retries (5 minutes total)
+            if [ $maxRetries -lt $maxRetriesCap ]; then # Prevent extending timeout beyond the cap
                 echo -e "$(${currentTime[@]}): INFO: IntelliJ is downloading dependencies... extending wait time by 4 retries."
                 maxRetries=$((maxRetries + 4)) # Extending timeout: +4 retries × 5s each = +20 seconds total wait time
             fi
@@ -235,7 +236,7 @@ main() {
         sleep 10
 
         #  Start the window manager.
-        metacity --sm-disable --replace 2> metacity.err &
+        metacity --sm-disable --replace > /dev/null 2> metacity.err &
     fi
 
     # Clean the project.
@@ -261,7 +262,12 @@ main() {
         set -o pipefail # using tee requires we use this setting to gather the rc of gradlew
         if [ -n "$TEST_CLASS" ]; then
             echo -e "\n$(${currentTime[@]}): INFO: Running specific test class: $TEST_CLASS"
-            test_args=(--tests "$TEST_CLASS")
+            # TEST_CLASS may hold several space-separated classes/patterns.
+            test_args=()
+            read -ra testClasses <<< "$TEST_CLASS"
+            for testClass in "${testClasses[@]}"; do
+                test_args+=(--tests "$testClass")
+            done
         else
             echo -e "\n$(${currentTime[@]}): INFO: Running all tests..."
             test_args=()
