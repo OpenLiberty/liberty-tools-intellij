@@ -67,12 +67,13 @@ def runShard(Map cfg, String shard) {
     }
 
     stage("Install UI Test Dependencies (XVFB)-${shard}") {
-        // Lock apt across parallel shards; install curl only if missing.
+        // Install curl only if missing to avoid apt upgrading pre-installed curl/libcurl.
         sh '''#!/bin/bash
             set -e
             PKGS="unzip dbus-x11 xvfb metacity at-spi2-core libxtst6 libxrender1 libxi6 libfreetype6 fontconfig"
             command -v curl >/dev/null 2>&1 || PKGS="curl $PKGS"
-            sudo flock /tmp/apt-install.lock bash -c "apt-get update -q && apt-get install -y $PKGS"
+            sudo apt-get update -q
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y $PKGS
         '''
     }
 
