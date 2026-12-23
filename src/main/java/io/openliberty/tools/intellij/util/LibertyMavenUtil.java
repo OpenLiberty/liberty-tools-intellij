@@ -269,7 +269,7 @@ public class LibertyMavenUtil {
         File mavenExecutable = new File(new File(mavenHomeFile.getAbsolutePath(), "bin"), maven);
         if (mavenExecutable.exists()) {
             if (mavenExecutable.canExecute()) {
-                String additionalCMD = SystemInfo.isWindows ? "cmd /K " : ""; // without it, a new terminal window is opened
+                String additionalCMD = SystemInfo.isWindows ? "cmd /K call " : ""; // without it, a new terminal window is opened
                 return additionalCMD + LibertyProjectUtil.includeEscapeToString(mavenExecutable.getAbsolutePath());
             } else {
                 String mavenJdk = getMavenJdkPath(project);

@@ -24,14 +24,18 @@ import org.assertj.swing.core.MouseButton;
 import org.junit.Assert;
 import org.junit.jupiter.api.Assertions;
 
+import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.event.KeyEvent;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileWriter;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.HashMap;
@@ -150,6 +154,25 @@ public class UIBotTestUtils {
         }
 
         return openProjectDialog;
+    }
+
+    /**
+     * Saves a screenshot of the IDE to build/reports/screenshots so that it is gathered with the other test reports.
+     * Failures to capture the screenshot are logged and otherwise ignored.
+     *
+     * @param remoteRobot The RemoteRobot instance.
+     * @param name        The name used as prefix for the screenshot file.
+     */
+    public static void saveScreenshot(RemoteRobot remoteRobot, String name) {
+        try {
+            Path dir = Paths.get("build", "reports", "screenshots");
+            Files.createDirectories(dir);
+            File file = dir.resolve(name + "-" + System.currentTimeMillis() + ".png").toFile();
+            ImageIO.write(remoteRobot.getScreenshot(), "png", file);
+            TestUtils.printTrace(TestUtils.TraceSevLevel.INFO, "Saved screenshot: " + file.getAbsolutePath());
+        } catch (Exception e) {
+            TestUtils.printTrace(TestUtils.TraceSevLevel.INFO, "Unable to save screenshot: " + e.getMessage());
+        }
     }
 
     /**

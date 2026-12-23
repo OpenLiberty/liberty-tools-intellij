@@ -331,7 +331,13 @@ public abstract class SingleModMPProjectTestCommon {
      */
     @AfterAll
     public static void cleanup() {
-        closeProjectView();
+        try {
+            closeProjectView();
+        } catch (Throwable e) {
+            // Tests are not recorded by @Video outside of @Test methods. Capture the screen state for debugging.
+            UIBotTestUtils.saveScreenshot(remoteRobot, "cleanup-failure");
+            throw e;
+        }
     }
 
     /**
