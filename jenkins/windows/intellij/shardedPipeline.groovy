@@ -56,18 +56,21 @@ def stopLeftoverProcesses() {
         taskkill //F //IM ServerManager.exe || true
     '''
     // Kill java processes whose command line points into this workspace (backslash or slash form).
+    // The workspace path must be followed by a separator, quote, whitespace or the end of the command line,
+    // so that sibling workspaces such as "<job>@2" or "<job>@tmp" are not matched.
     // The script is read from stdin to avoid shell quoting issues.
-    sh('''
+    sh '''
         powershell -NoProfile -Command - <<'EOF' || true
         $bs = [string][char]92
         $ws = $env:WORKSPACE
-        $paths = @($ws, $ws.Replace($bs, '/'))
+        $paths = @($ws, $ws.Replace($bs, '/')) | ForEach-Object { [regex]::Escape($_) }
+        $pattern = '(' + ($paths -join '|') + ')([\\\\/"\\s]|$)'
         Get-CimInstance Win32_Process |
             Where-Object { $_.Name -match '^javaw?\\.exe$' -and $_.CommandLine } |
-            Where-Object { $cmd = $_.CommandLine; ($paths | Where-Object { $cmd.Contains($_) }) } |
+            Where-Object { $_.CommandLine -match $pattern } |
             ForEach-Object { Write-Host "Stopping leftover process $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force }
 EOF
-    '''.stripIndent())
+    '''
 }
 
 // Scripted stages so each stage name carries the shard, e.g. "Run tests-LT-Actions".
@@ -146,9 +149,13 @@ def runShards(Map cfg) {
         }
     }
 
-    // Shards run sequentially: one VM, fixed ports.
+    // Shards run sequentially: one VM, fixed ports. A failing shard marks the build as failed
+    // but does not stop the remaining shards (an abort of the build still stops everything).
     for (String shard in selected) {
-        runShardOnAgent(cfg, shard)
+        String name = shard // Own copy for the closure.
+        catchError(buildResult: 'FAILURE', message: "Shard ${name} failed") {
+            runShardOnAgent(cfg, name)
+        }
     }
 }
 

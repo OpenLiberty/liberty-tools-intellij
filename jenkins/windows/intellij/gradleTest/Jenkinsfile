@@ -15,6 +15,11 @@ pipeline {
         timeout(time: 12, unit: 'HOURS')
     }
 
+    // Poll SCM every 10 minutes on branches (excluding PRs); builds only if new commits were detected.
+    triggers {
+        pollSCM(!env.CHANGE_ID ? 'H/10 * * * *' : '')
+    }
+
     parameters {
         string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.GradleSingleModMPProjectTest. Several classes can be separated by spaces. Only the shards containing them run, each with its own classes; the build fails if any class is not in a shard. Empty runs all shards.')
     }
