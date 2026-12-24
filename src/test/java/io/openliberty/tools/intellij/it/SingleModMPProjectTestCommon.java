@@ -331,13 +331,7 @@ public abstract class SingleModMPProjectTestCommon {
      */
     @AfterAll
     public static void cleanup() {
-        try {
-            closeProjectView();
-        } catch (Throwable e) {
-            // Tests are not recorded by @Video outside of @Test methods. Capture the screen state for debugging.
-            UIBotTestUtils.saveScreenshot(remoteRobot, "cleanup-failure");
-            throw e;
-        }
+        closeProjectView();
     }
 
     /**
@@ -1524,7 +1518,28 @@ public abstract class SingleModMPProjectTestCommon {
             return;
         }
         keyboard.enter();
-        TestUtils.sleepAndIgnoreException(10);
+        waitForCleanToFinish(180);
+    }
+
+    /**
+     * Waits until the clean command has deleted the project's Liberty install folder (target/liberty or build).
+     * Closing the terminal tab earlier terminates the running clean, which on Windows can leave a partially deleted
+     * target/liberty/wlp (no lib/ws-launch.jar) and makes the next test's dev mode start fail. The terminal output is
+     * not used because the terminal panel cannot always be found after the tabs are reopened.
+     *
+     * @param timeoutSeconds The maximum number of seconds to wait.
+     */
+    private void waitForCleanToFinish(int timeoutSeconds) {
+        Path cleanedPath = Paths.get(getProjectsDirPath(), getSmMPProjectName(), getWLPInstallPath());
+        long deadline = System.currentTimeMillis() + timeoutSeconds * 1000L;
+        while (cleanedPath.toFile().exists() && System.currentTimeMillis() < deadline) {
+            TestUtils.sleepAndIgnoreException(2);
+        }
+        if (cleanedPath.toFile().exists()) {
+            TestUtils.printTrace(TestUtils.TraceSevLevel.ERROR, "waitForCleanToFinish: " + cleanedPath + " still exists after " + timeoutSeconds + " seconds.");
+        }
+        // Allow the clean command to finish after the folder is gone.
+        TestUtils.sleepAndIgnoreException(5);
     }
 
     /**
