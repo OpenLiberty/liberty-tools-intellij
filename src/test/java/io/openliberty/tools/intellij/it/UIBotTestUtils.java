@@ -1734,7 +1734,7 @@ public class UIBotTestUtils {
                 }
                 else {
                     clickOnMainMenu(remoteRobot);
-                    ComponentFixture navigateMenuEntry = projectFrame.getActionMenu("Navigate", "20");
+                    ComponentFixture navigateMenuEntry = projectFrame.getActionMenu("Navigate", "30");
                     navigateMenuEntry.moveMouse();
 
                     // Click on Search Everywhere in the menu.
@@ -2844,20 +2844,30 @@ public class UIBotTestUtils {
         ProjectFrameFixture projectFrame = remoteRobot.find(ProjectFrameFixture.class, Duration.ofSeconds(10));
         try {
             ProjectFrameFixture.rightClickOnTerminalTab(projectFrame);
-            ProjectFrameFixture.clickMenuOption(projectFrame, "action.CloseAllNotifications.text");
-
-            while (true) {
-                ComponentFixture terminateButton = projectFrame.find(ComponentFixture.class, byXpath("//div[@accessiblename='Terminate']"));
-                if (terminateButton.callJs("component.isEnabled();", false)) {
-                    terminateButton.click();
-                    TestUtils.sleepAndIgnoreException(10);
-                } else {
-                    break; // Exit loop if no enabled "Terminate" button is found
-                }
-            }
+            projectFrame.getActionMenuItem("Close All Tabs").click();
+            UIBotTestUtils.terminateRunningProcessIfPrompted(remoteRobot);
         } catch (WaitForConditionTimeoutException e) {
-            // The Terminal tab is most likely closed.
+            // The Terminal tab is most likely closed, or the menu/tab could not be found.
+            TestUtils.printTrace(TestUtils.TraceSevLevel.INFO, "closeTerminalTabs: " + e.getMessage());
+            return;
         }
+        terminateRunningProcessIfPrompted(remoteRobot);
+
+        // Terminate any running process. Bounded so that a button that stays enabled cannot hang the test.
+        for (int i = 0; i < 10; i++) {
+            try {
+                ComponentFixture terminateButton = projectFrame.find(ComponentFixture.class, byXpath("//div[@accessiblename='Terminate']"));
+                boolean enabled = terminateButton.callJs("component.isEnabled();", false);
+                if (!enabled) {
+                    return; // No enabled "Terminate" button is found.
+                }
+                terminateButton.click();
+                TestUtils.sleepAndIgnoreException(10);
+            } catch (WaitForConditionTimeoutException e) {
+                return; // No "Terminate" button is displayed.
+            }
+        }
+        TestUtils.printTrace(TestUtils.TraceSevLevel.ERROR, "closeTerminalTabs: The Terminate button is still enabled after 10 attempts.");
     }
 
     public static void findWelcomeFrame(RemoteRobot remoteRobot) {
@@ -2876,6 +2886,24 @@ public class UIBotTestUtils {
             UIBotTestUtils.closeProjectFrame(remoteRobot);
             TestUtils.sleepAndIgnoreException(30); // takes about 15s to render the whole Welcome page including the Open button on Mac.
             UIBotTestUtils.validateProjectFrameClosed(remoteRobot);
+        }
+    }
+
+    /**
+     * Clicks Terminate on the "Process '...' Is Running" confirmation dialog if it is displayed. This modal dialog
+     * is shown when a terminal tab or the project is closed while a process is still running, and it blocks the IDE
+     * menus until it is dismissed.
+     *
+     * @param remoteRobot The RemoteRobot instance.
+     */
+    public static void terminateRunningProcessIfPrompted(RemoteRobot remoteRobot) {
+        try {
+            DialogFixture dialog = remoteRobot.find(DialogFixture.class, byXpath("//div[@class='MyDialog']"), Duration.ofSeconds(5));
+            JButtonFixture terminateButton = dialog.getButton("Terminate");
+            TestUtils.printTrace(TestUtils.TraceSevLevel.INFO, "Process is running dialog found. Clicking Terminate.");
+            terminateButton.click();
+        } catch (WaitForConditionTimeoutException e) {
+            // The Terminal tab is most likely closed.
         }
     }
 

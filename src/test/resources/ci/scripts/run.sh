@@ -163,6 +163,12 @@ gatherDebugData() {
 # Start the IDE and wait for it to initialize. If the IDE takes too long this routine
 # will exit the script with error code 12.
 startIDE() {
+    if [[ "$OS" == MINGW* ]]; then
+        taskkill //F //IM msedge.exe 2>/dev/null || true
+        taskkill //F //IM msedgewebview2.exe 2>/dev/null || true
+        taskkill //F //IM ServerManager.exe 2>/dev/null || true
+    fi
+
     # Start the IDE.
     echo -e "\n$(${currentTime[@]}): INFO: Starting the IntelliJ IDE..."
     # Have liberty tools debugger wait 480s for Maven or Gradle dev mode to start
@@ -177,6 +183,10 @@ startIDE() {
     sleepInterval=5        # Wait interval (in seconds) between retries
     maxRetries=24          # Maximum number of attempts before timing out (24 retries × 5 seconds = 2 minutes total wait time)
     maxRetriesCap=76       # Extensions stop once maxRetries reaches this cap (24 + 4n steps; 76 retries × 5 seconds ≈ 6.3 minutes)
+    if [[ $OS == "MINGW64_NT"* ]]; then
+        # The Windows VM downloads the IDE and dependencies much more slowly.
+        maxRetriesCap=180  # 180 retries × 5 seconds ≈ 15 minutes
+    fi
 
     # Keep checking IntelliJ's liveness endpoint until it responds successfully
     while ! ${callLivenessEndpoint[@]} | grep -qF 'div'; do
