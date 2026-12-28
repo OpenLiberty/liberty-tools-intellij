@@ -2856,13 +2856,29 @@ public class UIBotTestUtils {
         // Terminate any running process. Bounded so that a button that stays enabled cannot hang the test.
         for (int i = 0; i < 10; i++) {
             try {
-                ComponentFixture terminateButton = projectFrame.find(ComponentFixture.class, byXpath("//div[@accessiblename='Terminate']"));
+                ComponentFixture terminateButton = projectFrame.find(ComponentFixture.class, byXpath("//div[@accessiblename='Terminate']"), Duration.ofSeconds(2));
                 boolean enabled = terminateButton.callJs("component.isEnabled();", false);
                 if (!enabled) {
                     return; // No enabled "Terminate" button is found.
                 }
                 terminateButton.click();
-                TestUtils.sleepAndIgnoreException(10);
+                // Poll until the Terminate button is disabled or gone instead of a fixed sleep.
+                try {
+                    RepeatUtilsKt.waitFor(
+                            Duration.ofSeconds(10),
+                            Duration.ofMillis(500),
+                            "Waiting for Terminate button to be disabled or gone",
+                            "The Terminate button remained enabled",
+                            () -> {
+                                try {
+                                    return !terminateButton.isShowing() || !Boolean.TRUE.equals(terminateButton.callJs("component.isEnabled();", false));
+                                } catch (Exception e) {
+                                    return true;
+                                }
+                            });
+                } catch (WaitForConditionTimeoutException e) {
+                    // Button did not disable within timeout, will check in next iteration
+                }
             } catch (WaitForConditionTimeoutException e) {
                 return; // No "Terminate" button is displayed.
             }
