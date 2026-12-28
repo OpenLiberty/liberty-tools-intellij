@@ -164,8 +164,10 @@ gatherDebugData() {
 # will exit the script with error code 12.
 startIDE() {
     if [[ "$OS" == MINGW* ]]; then
+        # Terminate background Edge/WebView2 processes to free CPU/memory and avoid resource conflicts during test runs and prevent focus-stealing
         taskkill //F //IM msedge.exe 2>/dev/null || true
         taskkill //F //IM msedgewebview2.exe 2>/dev/null || true
+        # Terminate Windows Server Manager which auto-launches on Windows Server VMs to save resources and prevent focus-stealing
         taskkill //F //IM ServerManager.exe 2>/dev/null || true
     fi
 
