@@ -27,7 +27,10 @@ pipeline {
                                     checkout scm
                                 }
 
-                                stage('Run lsp4jakarta tests') {
+                                // On pull requests, tests run only when the PR has the run-ci or run-lsp4jakarta-it label.
+                                def runTests = load('jenkins/linux/intellij/ciLabel.groovy').shouldRun(['run-ci', 'run-lsp4jakarta-it'])
+
+                                if (runTests) stage('Run lsp4jakarta tests') {
                                     try {
                                         // TEST_CLASS is passed through the environment and split by bash, never
                                         // interpolated into the script, so its value cannot inject shell commands.
