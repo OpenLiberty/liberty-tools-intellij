@@ -231,7 +231,7 @@ public class LibertyGradleUtil {
         }
         String cmd = LibertyProjectUtil.includeEscapeToString(path);
         if (SystemInfo.isWindows)
-            cmd = "cmd /K " + cmd; // In Windows, "cmd /K" is used to execute a command
+            cmd = "cmd /K call " + cmd; // In Windows, "cmd /K" is used to execute a command
         return cmd;
     }
 
@@ -261,7 +261,7 @@ public class LibertyGradleUtil {
         }
         String cmd = LibertyProjectUtil.includeEscapeToString(gradleExecutable.getAbsolutePath());
         if (SystemInfo.isWindows) {
-            cmd = "cmd /K " + cmd; // without this, a new terminal window is opened
+            cmd = "cmd /K call " + cmd; // without this, a new terminal window is opened
         }
         return cmd;
     }

@@ -1,0 +1,57 @@
+// Gradle tests on Windows, including all language server tests.
+// The shared pipeline logic lives in jenkins/windows/intellij/shardedPipeline.groovy.
+// To add a shard or a test class, edit the shards map below.
+// Shards run one after another on the Windows agent (fixed test ports).
+
+pipeline {
+    // The shared script selects the Windows agent for each shard.
+    agent none
+
+    options {
+        skipDefaultCheckout(true)
+        // Each PR is its own job in a multibranch pipeline, so this only aborts older builds of the same PR.
+        disableConcurrentBuilds abortPrevious: true
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+        timeout(time: 12, unit: 'HOURS')
+    }
+
+    // Poll SCM every 10 minutes on branches (excluding PRs); builds only if new commits were detected.
+    triggers {
+        pollSCM(!env.CHANGE_ID ? 'H/10 * * * *' : '')
+    }
+
+    parameters {
+        string(name: 'TEST_CLASS', defaultValue: '', description: 'Fully qualified test class passed to gradle --tests, e.g. io.openliberty.tools.intellij.it.GradleSingleModMPProjectTest. Several classes can be separated by spaces. Only the shards containing them run, each with its own classes; the build fails if any class is not in a shard. Empty runs all shards.')
+    }
+
+    stages {
+        stage('LTI Gradle Tests (Windows)') {
+            steps {
+                script {
+                    def pipelineLogic
+                    def agentLabel = 'liberty-tools-intellij-windows-agent-gradle'
+                    // The shared script is in this repository, so check it out on the agent and load it.
+                    node(agentLabel) {
+                        checkout scm
+                        pipelineLogic = load 'jenkins/windows/intellij/shardedPipeline.groovy'
+                    }
+
+                    pipelineLogic.runShards(
+                        agentLabel: agentLabel,
+                        testPackage: 'io.openliberty.tools.intellij.it.',
+                        shards: [
+                            'LT-Actions'           : ['GradleSingleModMPProjectTest'],
+                            'LT-Actions-SID'       : ['GradleSingleModMPSIDProjectTest'],
+                            'LT-Project-Variations': ['GradleSingleModCustomWLPInstallProjectTest',
+                                                      'GradleSingleModMPCfgProjectTest',
+                                                      'GradleSingleModNLTRestProjectTest'],
+                            'Language-Server'      : ['GradleSingleModLSTest',
+                                                      'GradleSingleModMPLSTest',
+                                                      'GradleSingleModJakartaLSTest']
+                        ]
+                    )
+                }
+            }
+        }
+    }
+}

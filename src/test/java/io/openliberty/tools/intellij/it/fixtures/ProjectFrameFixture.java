@@ -229,9 +229,13 @@ public class ProjectFrameFixture extends CommonContainerFixture {
      * Right-clicks on the terminal tab.
      */
     public static void rightClickOnTerminalTab(ProjectFrameFixture projectFrame) {
-        String terminalLabelXPath = "//div[@class='TabPanel'][.//div[@class='BaseLabel']]//div[@text='Terminal']";
-        ComponentFixture terminalLabel = projectFrame.getActionButton(terminalLabelXPath, "10");
-        terminalLabel.rightClick();
+        Locator terminalTabLocator = byXpath("//div[@class='TabPanel'][.//div[@class='BaseLabel' and @text='Terminal']]//div[@text and @text!='Terminal']");
+        RepeatUtilsKt.waitFor(Duration.ofSeconds(10),
+                Duration.ofSeconds(1),
+                "Waiting for a terminal tab",
+                "A terminal tab was not found",
+                () -> !projectFrame.findAll(ComponentFixture.class, terminalTabLocator).isEmpty());
+        projectFrame.findAll(ComponentFixture.class, terminalTabLocator).get(0).rightClick();
     }
 
     /**
