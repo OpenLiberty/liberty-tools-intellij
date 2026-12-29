@@ -46,6 +46,8 @@ CI does not run automatically on every push to a PR branch. This prevents wastin
 
 > **Note:** Only users with repository write access can apply labels. For PRs from external contributors, a maintainer must apply the label on their behalf.
 
+The Linux UI and lsp4jakarta tests in TaaS Jenkins follow the same rule: on a PR build, they run only if the PR has the `run-ci` label (the lsp4jakarta job also accepts `run-lsp4jakarta-it`). Otherwise the build is marked `NOT_BUILT`. After adding the label, start a new build of the PR in Jenkins. Builds that are not for a PR (branches, scheduled runs) always run.
+
 ### run-lsp4jakarta-it label
 
 The `run-lsp4jakarta-it` label is intended for PRs that target the Jakarta language server integration. Applying it triggers only the following test-groups instead of the full matrix, saving significant runner time:

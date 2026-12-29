@@ -29,15 +29,18 @@ pipeline {
             steps {
                 script {
                     def pipelineLogic
-                    // The shared script is in this repository, so a short-lived pod is needed to check it out and load it.
+                    def runTests
+                    // The shared scripts are in this repository, so a short-lived pod is needed to check them out and load them.
                     podTemplate(inheritFrom: 'taas-default-pod-template-with-docker-u24') {
                         node(POD_LABEL) {
                             checkout scm
                             pipelineLogic = load 'jenkins/linux/intellij/shardedPipeline.groovy'
+                            // On pull requests, tests run only when the PR has the run-ci label.
+                            runTests = load('jenkins/linux/intellij/ciLabel.groovy').shouldRun(['run-ci'])
                         }
                     }
 
-                    pipelineLogic.runShards(
+                    if (runTests) pipelineLogic.runShards(
                         testPackage: 'io.openliberty.tools.intellij.it.',
                         shards: [
                             // Liberty Tools actions (start, debug, run tests, start in container, ...) on a Liberty project.
