@@ -12,7 +12,7 @@ version '26.0.11-SNAPSHOT'
 
 def remoteRobotVersion = "0.11.23"
 // To switch to nightly version, append "@nightly" to the version number (i.e. 0.4.1-20240828-013108@nightly)
-def lsp4ijVersion = '0.21.0'
+def lsp4ijVersion = '0.30.3'
 
 java {
     sourceCompatibility = javaVersion
@@ -32,7 +32,6 @@ allprojects {
 }
 
 repositories {
-    mavenCentral()
     maven {
         url 'https://repo.eclipse.org/content/repositories/snapshots'
     }
@@ -67,6 +66,13 @@ repositories {
         defaultRepositories()
     }
     mavenLocal() // TODO remove once Liberty LS is publicly available
+    // Last to reduce Maven Central rate limiting (HTTP 429); skip groups served by JetBrains repositories.
+    mavenCentral {
+        content {
+            excludeGroup("idea")
+            excludeGroupByRegex("com\\.jetbrains\\.intellij(\\..*)?")
+        }
+    }
 }
 
 configurations {
