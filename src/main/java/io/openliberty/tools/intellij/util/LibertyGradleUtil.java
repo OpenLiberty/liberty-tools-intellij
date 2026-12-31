@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2020, 2024 IBM Corporation.
+ * Copyright (c) 2020, 2026 IBM Corporation.
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License v. 2.0 which is available at
@@ -13,6 +13,7 @@ import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.vfs.VirtualFile;
+import io.openliberty.tools.intellij.LibertyModule;
 
 import java.io.*;
 import java.nio.file.Path;
@@ -38,7 +39,11 @@ public class LibertyGradleUtil {
      */
     public static String getProjectName(VirtualFile file) {
         VirtualFile parentFolder = file.getParent();
+        // Groovy DSL first, then Kotlin DSL
         Path settingsPath = Paths.get(parentFolder.getPath(), "settings.gradle");
+        if (!settingsPath.toFile().exists()) {
+            settingsPath = Paths.get(parentFolder.getPath(), "settings.gradle.kts");
+        }
         File settingsFile = settingsPath.toFile();
         if (settingsFile.exists()) {
             try {
@@ -96,9 +101,10 @@ public class LibertyGradleUtil {
 
             // instead of iterating over capture groups in a plugin{}, search directly
             // look for our plugin not defined in a line comment. if defined, grab version # from Group 2
-            String negativeLineCommentLookBehind = "(?<!//\\s*)";
-            String gradleLibertyPluginId = "id\\s*[\'\"]io\\.openliberty\\.tools\\.gradle\\.Liberty[\'\"]";
-            String optionalVersion = "(\\s+version\\s+[\'\"](.*)[\'\"])?";
+            String negativeLineCommentLookBehind = "(?<!//\\s{0,100})";
+            // id 'io.openliberty.tools.gradle.Liberty' (Groovy) or id("io.openliberty.tools.gradle.Liberty") (Kotlin)
+            String gradleLibertyPluginId = "id\\s*\\(?\\s*['\"]io\\.openliberty\\.tools\\.gradle\\.Liberty['\"]\\)?";
+            String optionalVersion = "(\\s+version\\s+['\"](.*)['\"])?";
             Pattern gradleLibertyPluginIdPattern = Pattern.compile(negativeLineCommentLookBehind + gradleLibertyPluginId + optionalVersion);
             Matcher gradleLibertyPluginIdMatcher = gradleLibertyPluginIdPattern.matcher(buildFile);
             if (gradleLibertyPluginIdMatcher.find()) {
@@ -173,6 +179,108 @@ public class LibertyGradleUtil {
     }
 
     /**
+     * Returns the project-qualified task name for a Gradle submodule, e.g. {@code ":war:libertyDev"}, so that
+     * the task can be run from the root project directory. For standalone or root modules the task name is
+     * returned unchanged.
+     *
+     * <p>The Gradle project path is taken from the parent's {@code include(...)} entry that resolves to the
+     * module's directory, so it stays correct when {@code projectDir} is remapped. If it cannot be found the
+     * directory name is used.</p>
+     *
+     * @param libertyModule the Liberty module for which the command is being built
+     * @param task          the unqualified task, e.g. {@code libertyDev}
+     * @return the task to pass to Gradle
+     */
+    public static String getGradleTask(LibertyModule libertyModule, String task) {
+        LibertyModule parent = libertyModule == null ? null : libertyModule.getParentModule();
+        if (parent == null || libertyModule.getBuildFile() == null || libertyModule.getBuildFile().getParent() == null) {
+            return task;
+        }
+        String moduleDir = canonicalPath(new File(libertyModule.getBuildFile().getParent().getPath()));
+        String projectPath = libertyModule.getBuildFile().getParent().getName();
+        if (parent.getBuildMetadata() instanceof GradleProjectMetadata) {
+            for (java.util.Map.Entry<String, File> entry : ((GradleProjectMetadata) parent.getBuildMetadata()).getSubprojectDirs().entrySet()) {
+                if (canonicalPath(entry.getValue()).equals(moduleDir)) {
+                    projectPath = entry.getKey();
+                    break;
+                }
+            }
+        }
+        return ":" + projectPath + ":" + task;
+    }
+
+    /**
+     * Returns the directory from which Gradle should be run for the module: the parent's directory (the root
+     * project, where {@code settings.gradle} lives) for a submodule, otherwise the module's own directory.
+     *
+     * @param libertyModule the Liberty module for which the command is being built
+     * @return absolute path of the directory to {@code cd} into before running Gradle
+     */
+    public static String getGradleExecutionDir(LibertyModule libertyModule) {
+        LibertyModule parent = libertyModule.getParentModule();
+        VirtualFile buildFile = parent != null && parent.getBuildFile() != null ? parent.getBuildFile() : libertyModule.getBuildFile();
+        return buildFile.getParent().getPath();
+    }
+
+    private static String canonicalPath(File file) {
+        try {
+            return file.getCanonicalPath();
+        } catch (IOException e) {
+            return file.getAbsolutePath();
+        }
+    }
+
+    /**
+     * Returns the Gradle executable to use in the given directory, or {@code null} if it cannot be determined.
+     * Follows the same rules as {@link #getGradleSettingsCmd(Project, VirtualFile)} (wrapper, wrapper task, local
+     * installation, bundled/default) but does not throw, so it is suitable for background metadata parsing.
+     *
+     * @param project the IntelliJ project
+     * @param dir     the Gradle build directory
+     * @return absolute path of the Gradle executable (or {@code "gradle"} for the default), or {@code null}
+     */
+    public static String getGradleExecutable(Project project, File dir) {
+        try {
+            GradleProjectSettings settings = findLinkedProjectSettings(project, dir.getPath());
+            DistributionType distributionType = settings != null ? settings.getDistributionType() : null;
+            String wrapperName = SystemInfo.isWindows ? "gradlew.bat" : "gradlew";
+            File wrapper = new File(dir, wrapperName);
+            if (settings == null || (distributionType != null && distributionType.isWrapped())) {
+                if ((!wrapper.exists()) && settings != null) {
+                    wrapper = new File(settings.getExternalProjectPath(), wrapperName);
+                }
+                return wrapper.exists() && wrapper.canExecute() ? wrapper.getAbsolutePath() : null;
+            }
+            if (DistributionType.LOCAL.equals(distributionType)) {
+                String gradleHome = settings.getGradleHome();
+                if (gradleHome == null) return null;
+                File executable = new File(new File(gradleHome, "bin"), SystemInfo.isWindows ? "gradle.bat" : "gradle");
+                return executable.exists() && executable.canExecute() ? executable.getAbsolutePath() : null;
+            }
+            return "gradle"; // default gradle
+        } catch (Exception e) {
+            LOGGER.warn("Could not resolve Gradle executable for project: " + project.getName(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Returns the Gradle project linked in IntelliJ at the given directory or, when there is none, at the
+     * nearest ancestor directory. This covers an IDE project opened on a parent folder of the Gradle build,
+     * where the linked path is above (or, for a root opened in a subfolder, not equal to) the build directory.
+     */
+    private static GradleProjectSettings findLinkedProjectSettings(Project project, String dir) {
+        GradleSettings settings = GradleSettings.getInstance(project);
+        for (File current = new File(dir); current != null; current = current.getParentFile()) {
+            GradleProjectSettings linked = settings.getLinkedProjectSettings(current.getPath());
+            if (linked != null) {
+                return linked;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Get Gradle preferences from Build Tools in IntelliJ and return a command to execute or an exception
      *
      * @param project liberty project
@@ -180,16 +288,24 @@ public class LibertyGradleUtil {
      * @throws LibertyException
      */
     public static String getGradleSettingsCmd(Project project, VirtualFile buildFile) throws LibertyException {
-        GradleProjectSettings gradleProjectSettings = GradleSettings.getInstance(project).getLinkedProjectSettings(buildFile.getParent().getPath());
+        String buildDir = buildFile.getParent().getPath();
+        GradleProjectSettings gradleProjectSettings = findLinkedProjectSettings(project, buildDir);
+        boolean wrapperInBuildDir = new File(buildDir, SystemInfo.isWindows ? "gradlew.bat" : "gradlew").exists();
+        if (gradleProjectSettings == null && wrapperInBuildDir) {
+            // Gradle is not linked at or above this directory, but the build has a wrapper, so use it.
+            return getLocalGradleWrapperPath(buildDir);
+        }
         if (gradleProjectSettings == null) {
             String translatedMessage = LocalizedResourceUtil.getMessage("gradle.settings.is.null");
             throw new LibertyException("Could not execute action because there is an error with Gradle configuration. Make sure to configure a valid path for Gradle inside IntelliJ Gradle preferences.", translatedMessage);
         }
-        else if (gradleProjectSettings.getDistributionType().isWrapped()) {
-            // a wrapper will be used
-            return getLocalGradleWrapperPath(gradleProjectSettings.getExternalProjectPath());
+        DistributionType distributionType = gradleProjectSettings.getDistributionType(); // null is treated as the default
+        if (distributionType != null && distributionType.isWrapped()) {
+            // a wrapper will be used (default wrapper or the wrapper task); prefer the one next to the build
+            // when the linked project is an ancestor directory
+            return getLocalGradleWrapperPath(wrapperInBuildDir ? buildDir : gradleProjectSettings.getExternalProjectPath());
         }
-        else if (DistributionType.LOCAL.equals(gradleProjectSettings.getDistributionType())) {
+        else if (DistributionType.LOCAL.equals(distributionType)) {
             // local gradle to be used
             String gradleHome = gradleProjectSettings.getGradleHome(); //it is null when the path to gradle is invalid
             if (gradleHome == null) {
