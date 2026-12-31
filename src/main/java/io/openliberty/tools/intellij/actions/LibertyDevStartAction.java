@@ -112,13 +112,13 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
         DebugModeHandler debugHandler = new DebugModeHandler();
         String buildSettingsCmd;
         try {
+            // Submodules run from the aggregator/root project, so resolve the wrapper from there
+            LibertyModule parentModule = libertyModule.getParentModule();
+            VirtualFile settingsBuildFile = parentModule != null && parentModule.getBuildFile() != null ? parentModule.getBuildFile() : buildFile;
             if(projectType.equals(LIBERTY_MAVEN_PROJECT)) {
-                buildSettingsCmd = LibertyMavenUtil.getMavenSettingsCmd(project, buildFile);
+                buildSettingsCmd = LibertyMavenUtil.getMavenSettingsCmd(project, settingsBuildFile);
             } else {
-                // Gradle submodules run from the root project, so resolve the wrapper from there
-                LibertyModule parentModule = libertyModule.getParentModule();
-                buildSettingsCmd = LibertyGradleUtil.getGradleSettingsCmd(project,
-                        parentModule != null && parentModule.getBuildFile() != null ? parentModule.getBuildFile() : buildFile);
+                buildSettingsCmd = LibertyGradleUtil.getGradleSettingsCmd(project, settingsBuildFile);
             }
         } catch (LibertyException ex) {
             // in this case, the settings specified to mvn or gradle are invalid and an error was launched by getMavenSettingsCmd or getGradleSettingsCmd.
