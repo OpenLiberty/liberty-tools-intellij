@@ -13,6 +13,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import io.openliberty.tools.intellij.LibertyModule;
 import io.openliberty.tools.intellij.util.LibertyActionUtil;
+import io.openliberty.tools.intellij.util.LibertyTerminalOutputWatcher;
 import io.openliberty.tools.intellij.util.LocalizedResourceUtil;
 import org.jetbrains.plugins.terminal.ShellTerminalWidget;
 
@@ -46,6 +47,7 @@ public class LibertyDevStopAction extends LibertyGeneralAction {
             return;
         }
         String stopCmd = "q";
+        LibertyTerminalOutputWatcher.watchStop(libertyModule, widget);
         LibertyActionUtil.executeCommand(widget, stopCmd);
     }
 }

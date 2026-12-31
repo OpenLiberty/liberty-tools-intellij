@@ -18,6 +18,7 @@ import io.openliberty.tools.intellij.util.BuildFile;
 import io.openliberty.tools.intellij.util.Constants;
 import org.jetbrains.plugins.terminal.ShellTerminalWidget;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -251,8 +252,29 @@ public class LibertyModule {
         return appState;
     }
 
-    /** Updates the dev-mode lifecycle state of this module. */
+    /** Updates the dev-mode lifecycle state of this module and notifies {@link LibertyModuleStateListener}s. */
     public void setAppState(AppState appState) {
+        if (this.appState == appState) {
+            return;
+        }
         this.appState = appState;
+        if (project != null && !project.isDisposed()) {
+            project.getMessageBus().syncPublisher(LibertyModuleStateListener.TOPIC).stateChanged(this);
+        }
+    }
+
+    /**
+     * Returns the modules that run a server: this module when it has no children, otherwise the
+     * leaf modules below it, at any depth.
+     */
+    public List<LibertyModule> getLeafModules() {
+        if (!isParentOfLibertyModule()) {
+            return List.of(this);
+        }
+        List<LibertyModule> leaves = new ArrayList<>();
+        for (LibertyModule child : childModules) {
+            leaves.addAll(child.getLeafModules());
+        }
+        return leaves;
     }
 }

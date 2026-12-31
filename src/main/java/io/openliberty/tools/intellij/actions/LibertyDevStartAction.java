@@ -187,6 +187,8 @@ public class LibertyDevStartAction extends LibertyGeneralAction {
             executionDir = LibertyGradleUtil.getGradleExecutionDir(libertyModule);
         }
         String cdToProjectCmd = "cd \"" + executionDir + "\"";
+        // Start watching before the command is sent so the terminal baseline excludes output of previous runs
+        LibertyTerminalOutputWatcher.watchStart(libertyModule, widget);
         LibertyActionUtil.executeCommand(widget, cdToProjectCmd, startCmd);
         if (libertyModule.isDebugMode() && debugPort != -1) {
             // Create remote configuration to attach debugger

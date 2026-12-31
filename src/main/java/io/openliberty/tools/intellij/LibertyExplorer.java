@@ -28,6 +28,7 @@ import com.intellij.ui.components.JBTextArea;
 import com.intellij.ui.treeStructure.Tree;
 import io.openliberty.tools.intellij.actions.LibertyGeneralAction;
 import io.openliberty.tools.intellij.actions.LibertyToolbarActionGroup;
+import com.intellij.util.messages.MessageBusConnection;
 import io.openliberty.tools.intellij.util.*;
 import org.jetbrains.annotations.NotNull;
 
@@ -39,6 +40,7 @@ import java.awt.*;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -210,7 +212,48 @@ public class LibertyExplorer extends SimpleToolWindowPanel {
         // set tree icons and colours
         LibertyTreeRenderer libertyRenderer = new LibertyTreeRenderer(backgroundColor);
         tree.setCellRenderer(libertyRenderer);
+        ToolTipManager.sharedInstance().registerComponent(tree);
+        repaintOnStateChange(project, tree);
         return tree;
+    }
+
+    /**
+     * Repaints the tree when a module changes state, so the state indicators and tooltips stay current.
+     * The tree is only weakly referenced: once the tool window is refreshed and the old tree is
+     * garbage collected, the subscription ends itself.
+     */
+    private static void repaintOnStateChange(Project project, Tree tree) {
+        WeakReference<Tree> treeRef = new WeakReference<>(tree);
+        // advances the spinner of the modules that are starting; only runs while one is starting
+        Timer spinner = new Timer(200, null);
+        spinner.addActionListener(e -> {
+            Tree current = treeRef.get();
+            if (current == null || project.isDisposed() || !isAnyModuleStarting(project)) {
+                spinner.stop();
+                return;
+            }
+            LibertyModuleStateIcon.advanceProgressFrame();
+            current.repaint();
+        });
+        MessageBusConnection connection = project.getMessageBus().connect(LibertyToolPluginDisposable.getInstance(project));
+        connection.subscribe(LibertyModuleStateListener.TOPIC, module -> {
+            Tree current = treeRef.get();
+            if (current == null) {
+                connection.disconnect();
+                return;
+            }
+            ApplicationManager.getApplication().invokeLater(() -> {
+                current.repaint();
+                if (!spinner.isRunning() && isAnyModuleStarting(project)) {
+                    spinner.start();
+                }
+            }, ModalityState.any());
+        });
+    }
+
+    private static boolean isAnyModuleStarting(Project project) {
+        return LibertyModules.getInstance().getLibertyModules(project).stream()
+                .anyMatch(m -> m.getAppState() == LibertyModule.AppState.STARTING);
     }
 
     /**
@@ -277,15 +320,24 @@ public class LibertyExplorer extends SimpleToolWindowPanel {
                 return this;
             }
 
-            // select icon for node based on project type
+            // Every module shows its state. Only aggregator and standalone modules also show the
+            // Maven or Gradle icon; child modules take the build type of their aggregator.
             if (value instanceof LibertyModuleNode moduleNode) {
-                if (moduleNode.isGradleProjectType()) {
-                    setIcon(LibertyPluginIcons.gradleIcon);
-                } else if (moduleNode.isMavenProjectType()) {
-                    setIcon(LibertyPluginIcons.mavenIcon);
-                } else {
-                    setIcon(LibertyPluginIcons.libertyIcon);
+                LibertyModule module = moduleNode.getLibertyModule();
+                Icon buildIcon = null;
+                if (module.getParentModule() == null) {
+                    if (moduleNode.isGradleProjectType()) {
+                        buildIcon = LibertyPluginIcons.gradleIcon;
+                    } else if (moduleNode.isMavenProjectType()) {
+                        buildIcon = LibertyPluginIcons.mavenIcon;
+                    } else {
+                        buildIcon = LibertyPluginIcons.libertyIcon;
+                    }
                 }
+                setIcon(LibertyModuleStateIcon.getIcon(module, buildIcon));
+                setToolTipText(LibertyModuleStateIcon.getTooltip(module));
+            } else {
+                setToolTipText(null);
             }
 
             return this;
